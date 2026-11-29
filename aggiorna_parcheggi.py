@@ -5,6 +5,9 @@ e li salva nel sito, divisi in "tessere". Stesso schema di Trekking: una zona pe
 ognuna con la sua cartella (osm/milano/, osm/pavia/, …).
 
 Lo esegue GitHub da solo (vedi .github/workflows/pubblica.yml).
+Come in Trekking, le tessere NON vengono salvate nel repository: finiscono solo nel sito pubblicato.
+Quando non serve riscaricarle (o la copia del computer non c'è) si ricopiano dal sito già pubblicato,
+prima dall'archivio osm/parcheggi.tar.gz (un file solo) e, se manca, una tessera alla volta.
 Ogni zona si scarica allargata di MARGINE_KM per lato: così chi è dentro la zona trova tutto
 anche col raggio più grande (2 km). Le zone si scaricano una alla volta (richieste piccole,
 che i server accettano); se una non si scarica, resta quella della settimana prima.
@@ -13,16 +16,19 @@ Per aggiungere o cambiare una zona basta una riga in ZONE:
 I valori si trovano su https://bboxfinder.com
 """
 import gzip
+import io
 import json
 import math
 import os
 import re
 import shutil
 import sys
+import tarfile
 import time
 import unicodedata
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 # Le 12 province della Lombardia e la Valle d'Aosta (riquadri arrotondati per eccesso: comprendono anche
@@ -54,6 +60,9 @@ USER_AGENT = "Qui-Parking/1.0 (https://github.com/quivicino/Parking)"
 
 PASSO = 0.02            # lato della tessera in gradi (circa 2,2 km × 1,6 km)
 CARTELLA = "osm"        # dove vengono salvate le tessere nel sito
+ARCHIVIO = "parcheggi.tar.gz"   # tutte le tessere in un file solo (in osm/), per ricopiarle in fretta
+# Indirizzo del sito pubblicato, da cui si ricopiano le tessere (lo passa il workflow)
+SITO = os.environ.get("SITO", "")
 
 # Solo i dati che l'app usa: file più piccoli e veloci da scaricare
 TAG_UTILI = {
@@ -260,9 +269,158 @@ def allarga(s, w, n, e):
     return tuple(round(x, 4) for x in (s - dlat, w - dlon, n + dlat, e + dlon))
 
 
+# ---------- Tessere già pubblicate nel sito ----------
+
+def leggi_url(url, secondi):
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=secondi) as r:
+        return r.read()
+
+
+def indice_pubblicato():
+    if not SITO:
+        raise ValueError("indirizzo del sito non indicato (SITO)")
+    base = SITO.rstrip("/") + "/" + CARTELLA + "/"
+    return base, json.loads(leggi_url(base + "indice.json", 30))
+
+
+def file_tessere(indice):
+    """Percorsi (dentro osm/) di tutte le tessere elencate nell'indice."""
+    out = []
+    for z in indice.get("zone", {}).values():
+        prima = z["cartella"] + "/" if z.get("cartella") else ""
+        out += [prima + t for t in z.get("tessere", [])]
+    return out
+
+
+def recupera_dal_sito():
+    """Ricopia in osm/ le tessere del sito pubblicato. Restituisce l'indice."""
+    base, indice = indice_pubblicato()
+    print(f"Ricopio le tessere già pubblicate da {base} (dati OSM del {indice.get('dati_osm')}) …", flush=True)
+    shutil.rmtree(CARTELLA, ignore_errors=True)
+    os.makedirs(CARTELLA)
+    tessere = file_tessere(indice)
+    try:
+        dati = leggi_url(base + ARCHIVIO, 600)
+        with tarfile.open(fileobj=io.BytesIO(dati), mode="r:gz") as tar:
+            tar.extractall(CARTELLA, filter="data")
+        mancano = [t for t in tessere if not os.path.isfile(os.path.join(CARTELLA, t))]
+        if mancano:
+            raise ValueError(f"nell'archivio mancano {len(mancano)} tessere")
+        print(f"  ricopiate {len(tessere)} tessere dall'archivio")
+    except Exception as ex:
+        print(f"  archivio non utilizzabile ({ex}): ricopio una tessera alla volta")
+        shutil.rmtree(CARTELLA, ignore_errors=True)
+        os.makedirs(CARTELLA)
+
+        def una(t):
+            for tentativo in range(3):
+                try:
+                    dati = leggi_url(base + t, 60)
+                    os.makedirs(os.path.dirname(os.path.join(CARTELLA, t)), exist_ok=True)
+                    with open(os.path.join(CARTELLA, t), "wb") as f:
+                        f.write(dati)
+                    return
+                except Exception as ex2:
+                    ultimo = ex2
+                    time.sleep(3 * (tentativo + 1))
+            raise RuntimeError(f"tessera {t} non recuperata: {ultimo}")
+
+        with ThreadPoolExecutor(16) as ex3:
+            list(ex3.map(una, tessere))
+        print(f"  ricopiate {len(tessere)} tessere")
+    with open(os.path.join(CARTELLA, "indice.json"), "w") as f:
+        json.dump(indice, f, indent=1, ensure_ascii=False)
+    return indice
+
+
+def impacchetta():
+    """Mette tutte le tessere in osm/parcheggi.tar.gz: la prossima volta si ricopiano con un solo download."""
+    indice_path = os.path.join(CARTELLA, "indice.json")
+    if not os.path.isfile(indice_path):
+        return
+    with open(indice_path) as f:
+        tessere = file_tessere(json.load(f))
+    finale = os.path.join(CARTELLA, ARCHIVIO)
+    temp = finale + ".tmp"
+    with tarfile.open(temp, "w:gz", compresslevel=6) as tar:
+        for t in tessere:
+            tar.add(os.path.join(CARTELLA, t), arcname=t)
+    os.replace(temp, finale)
+    print(f"Archivio {finale}: {len(tessere)} tessere, {os.path.getsize(finale) // 1048576} MB")
+
+
+def scrivi_esito(ok, tot):
+    # Per la notifica sull'iPhone: riga "zone aggiornate;zone totali" (vedi .github/workflows/pubblica.yml)
+    if os.environ.get("ESITO"):
+        with open(os.environ["ESITO"], "w") as f:
+            f.write(f"{ok};{tot}\n")
+
+
 # ---------- Programma ----------
 
 def main():
+    forza = os.environ.get("FORZA") == "1"
+    # SOLO_RICOPIA=1 (pubblicazione dopo una modifica al sito): mai Overpass, al massimo la copia del computer
+    solo_ricopia = os.environ.get("SOLO_RICOPIA") == "1"
+    try:
+        _, pubblicato = indice_pubblicato()
+    except Exception as ex:
+        print(f"Nessuna tessera pubblicata leggibile ({ex}).")
+        pubblicato = None
+
+    # 1. Copia del computer (tutta l'Italia)
+    try:
+        elementi_copia, dati_osm = da_copia_pc()
+    except Exception as ex:
+        print(f"Copia del computer non disponibile ({ex}).")
+        elementi_copia, dati_osm = None, None
+    if elementi_copia is not None:
+        if pubblicato and pubblicato.get("dati_osm") == dati_osm and not forza:
+            try:
+                print("I dati della copia sono già pubblicati: li ricopio dal sito.")
+                indice = recupera_dal_sito()
+                scrivi_esito(len(indice["zone"]), len(indice["zone"]))
+                impacchetta()
+                return
+            except Exception as ex:
+                print(f"Ricopia non riuscita ({ex}): rifaccio le tessere dalla copia.")
+        shutil.rmtree(CARTELLA, ignore_errors=True)
+        copia = zone_italia(elementi_copia)
+        del elementi_copia
+        costruisci(copia, dati_osm)
+        impacchetta()
+        return
+
+    # 2. Niente copia: si tengono le tessere pubblicate
+    indice = None
+    try:
+        indice = recupera_dal_sito()
+    except Exception as ex:
+        print(f"Tessere pubblicate non ricopiabili ({ex}).")
+    if indice and (indice.get("dati_osm") or solo_ricopia):
+        # i dati di tutta l'Italia presi dal computer restano: Overpass sulla sola Lombardia
+        # ridurrebbe la zona coperta
+        print(f"Restano i parcheggi pubblicati (copia del {indice.get('dati_osm')}).")
+        scrivi_esito(0, len(indice["zone"]))
+        impacchetta()
+        return
+    if solo_ricopia:
+        print("Nessuna tessera da pubblicare: il sito resta com'era.")
+        sys.exit(1)
+
+    # 3. Riserva: Overpass sulle province della Lombardia, sopra alle tessere ricopiate (se ci sono)
+    costruisci(None, None)
+    with open(os.path.join(CARTELLA, "indice.json")) as f:
+        if not json.load(f)["zone"]:
+            print("Nessun parcheggio scaricato: il sito resta com'era.")
+            sys.exit(1)
+    impacchetta()
+
+
+def costruisci(copia, dati_osm):
+    """Crea le tessere dalla copia del computer (copia = zone_italia(...)) o, se copia è None,
+    da Overpass sulle province in ZONE partendo da quello che c'è già in osm/."""
     os.makedirs(CARTELLA, exist_ok=True)
     adesso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     indice_path = os.path.join(CARTELLA, "indice.json")
@@ -286,32 +444,9 @@ def main():
                     pass
         print(f"Tolta la vecchia zona {nome}")
 
-    # Zone del vecchio formato (Pavia, Milano, Varese e Biandronno con le tessere in osm/):
-    # restano finché la provincia nuova non è scaricata, così l'app non resta mai senza dati.
+    # Zone del vecchio formato (tessere direttamente in osm/):
+    # restano finché la zona nuova non è scaricata, così l'app non resta mai senza dati.
     vecchie = [k for k, z in indice["zone"].items() if not z.get("cartella")]
-
-    # Prima la copia del computer (tutta l'Italia); Overpass sulle province della Lombardia solo come riserva
-    copia, dati_osm = None, None
-    try:
-        elementi_copia, dati_osm = da_copia_pc()
-        if indice.get("dati_osm") == dati_osm and os.environ.get("FORZA") != "1":
-            print("I dati della copia sono già quelli salvati: niente da fare.")
-            if os.environ.get("ESITO"):
-                with open(os.environ["ESITO"], "w") as f:
-                    f.write(f"{len(indice['zone'])};{len(indice['zone'])}\n")
-            return
-        copia = zone_italia(elementi_copia)
-        del elementi_copia
-    except Exception as ex:
-        print(f"Copia del computer non disponibile ({ex}).")
-        if indice.get("dati_osm"):
-            # i dati di tutta l'Italia presi dal computer restano nel repository: Overpass sulla sola
-            # Lombardia ridurrebbe la zona coperta
-            print(f"Restano i parcheggi della copia del {indice['dati_osm']}.")
-            if os.environ.get("ESITO"):
-                with open(os.environ["ESITO"], "w") as f:
-                    f.write(f"0;{len(indice['zone'])}\n")
-            return
     zone_lavoro = {k: v["bbox"] for k, v in copia.items()} if copia else ZONE
 
     errori = 0
@@ -376,12 +511,7 @@ def main():
     totale = sum(z.get("elementi", 0) for z in indice["zone"].values())
     print(f"Totale: {totale} elementi, {len(zone_lavoro) - errori} zone aggiornate su {len(zone_lavoro)}")
 
-    # Per la notifica sull'iPhone: riga "zone aggiornate;zone totali" (vedi .github/workflows/pubblica.yml)
-    if os.environ.get("ESITO"):
-        with open(os.environ["ESITO"], "w") as f:
-            f.write(f"{len(zone_lavoro) - errori};{len(zone_lavoro)}\n")
-    if errori == len(zone_lavoro):
-        sys.exit(1)
+    scrivi_esito(len(zone_lavoro) - errori, len(zone_lavoro))
 
 
 if __name__ == "__main__":
