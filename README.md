@@ -42,6 +42,8 @@ Senza configurazione le segnalazioni restano sul tuo telefono. Per condividerle 
 Ogni lunedì GitHub esegue `aggiorna_parcheggi.py` (workflow `.github/workflows/pubblica.yml`): scarica da OpenStreetMap i parcheggi
 delle 12 province della Lombardia e della Valle d'Aosta (zone in `ZONE`, stesso schema di Trekking), una alla volta e allargate di 15 km per lato, e li salva
 nella cartella `osm/`, una sottocartella per provincia (`osm/milano/`, `osm/pavia/`, …), divisi in tessere da 0,02°.
+Come in Trekking, le tessere non stanno nel repository ma solo nel sito pubblicato: a ogni pubblicazione si rifanno
+dalla copia del computer oppure si ricopiano dal sito (archivio `osm/parcheggi.tar.gz`).
 Se una provincia non si scarica, resta quella della settimana prima. Nelle zone l'app legge da lì; fuori da queste zone interroga
 i server pubblici. Il workflow pubblica anche il sito a ogni caricamento di file (impostazione Pages: *Source = GitHub Actions*).
 Per farlo partire subito: Actions → *Pubblica sito e aggiorna parcheggi* → *Run workflow* (ci vogliono 20–60 minuti).
@@ -59,7 +61,7 @@ In `config.js` → `openData` aggiungi il dataset del tuo comune. I campi più c
 - `config.js`: impostazioni e fonti open data
 - `milano-interscambio.geojson`: parcheggi di interscambio di Milano
 - `aggiorna_parcheggi.py`, `.github/workflows/pubblica.yml`: scaricamento settimanale dei parcheggi e pubblicazione
-- `osm/`: parcheggi salvati (creata da GitHub, non toccare)
+- `osm/`: parcheggi salvati (creata da GitHub solo nel sito pubblicato, non è nel repository)
 - `sw.js`, `manifest.webmanifest`, icone PNG (`favicon-64.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`): installazione come app
 
 ## Limiti da sapere
