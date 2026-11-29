@@ -30,11 +30,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Scarica i parcheggi da OpenStreetMap
+      # Le tessere dei parcheggi non stanno nel repository: finiscono solo nel sito pubblicato (come in Trekking).
+      # Il lunedì (o col pulsante) si rifanno dalla copia del computer, con Overpass come riserva;
+      # dopo una modifica al sito (push) si ricopiano quelle già pubblicate. Se non c'è niente da
+      # pubblicare il passo fallisce e il sito resta com'era.
+      - name: Prepara i parcheggi (copia del computer o tessere già pubblicate)
         id: parcheggi
-        if: github.event_name != 'push'
-        continue-on-error: true
         timeout-minutes: 180
+        env:
+          SITO: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          SOLO_RICOPIA: ${{ github.event_name == 'push' && '1' || '' }}
         run: python3 aggiorna_parcheggi.py
 
       - name: Scarica le ZTL della Lombardia
@@ -44,28 +49,33 @@ jobs:
         timeout-minutes: 20
         run: python3 aggiorna_ztl.py
 
-      - name: Salva i parcheggi nel repository
+      # Nel repository resta solo ztl.json (piccolo); le tessere in osm/ sono escluse da .gitignore
+      - name: Salva le ZTL nel repository
         if: github.event_name != 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -d osm ]; then git add osm; fi
           if [ -f ztl.json ]; then git add ztl.json; fi
           if git diff --cached --quiet; then
             echo "Nessuna novità"
           else
-            git commit -m "Aggiornamento parcheggi $(date -u +%Y-%m-%d)"
+            git commit -m "Aggiornamento ZTL $(date -u +%Y-%m-%d)"
             git push
           fi
 
       - uses: actions/configure-pages@v6
 
+      # nome diverso a ogni tentativo: con "Re-run" il pacchetto del tentativo prima resta e deploy-pages
+      # si ferma con "Multiple artifacts named github-pages"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: .
+          name: github-pages-${{ github.run_attempt }}
 
       - id: deploy
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
       # Solo quando si scaricano i parcheggi (il lunedì o col pulsante), non a ogni pubblicazione:
       # ✅ tutte le zone aggiornate · ⚠️ alcune zone o le ZTL non aggiornate · ❌ niente aggiornato o pubblicazione fallita
