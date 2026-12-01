@@ -808,3 +808,8 @@ body .topbar { background: linear-gradient(90deg, #000000 0%, #000080 18%, #0000
 @media (max-width: 480px) { .topbar .raggio select { background-position: right 6px center; } }
 /* tasti circolari sulla mappa (posizione, aggiorna): bianchi con il disegno blu, di giorno e di notte */
 .fab-col .fab:not(.fab-nero):not(.fab-paga) { background: #ffffff; color: #0000ff; }
+/* barre di Android sempre nere: copre di nero le zone dell'ora e dei tasti quando il telefono le rende trasparenti */
+html { background: #000; }
+body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 5000; background: #000; pointer-events: none; }
+body::before { top: 0; height: env(safe-area-inset-top, 0px); }
+body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
