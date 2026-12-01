@@ -789,3 +789,27 @@ body.foglio-aperto .avviso-auto { bottom: auto; top: calc(16px + env(safe-area-i
 .percorso.errore .percorso-icona { display: none; }
 .percorso.errore { padding-left: 14px; }
 .percorso.errore .percorso-testo b { font-size: 17px; }
+
+/* ---- v59: tema comune Qui (qui-tema.css, caricato dopo questo file) con le scelte del Simulatore grafica Qui (30/11/2026) ---- */
+:root {
+  --accento: #1ebe3c;                    /* colore del pulsante colorato */
+  --qui-blu: #0000ff;                    /* icone e scritte */
+  --qui-campo: rgba(255,255,255,0.35);   /* sfondo dei tasti nella barra, di giorno (bianco al 35%) */
+}
+@media (prefers-color-scheme: dark) {
+  :root { --qui-campo: rgba(0,0,0,0.35); }   /* di notte: nero al 35% */
+}
+/* barra in alto: nero → blu → giallo */
+body .topbar { background: linear-gradient(90deg, #000000 0%, #000080 18%, #0000ff 37%, #666180 62%, #ada526 87%, #ccc200 100%); }
+/* tasti nella barra (Cerca, Filtra, raggio): sfondo semitrasparente, senza bordino */
+.topbar .cerca input, .topbar .filtri-btn, .topbar .filtri-btn.attivi { background: var(--qui-campo); border: 0; box-shadow: none; }
+.topbar .raggio select { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 8px center / 18px 18px, var(--qui-campo); border: 0; box-shadow: none; }
+.topbar .filtri-btn[aria-expanded="true"], .topbar .cerca input:focus { background: #fff; }
+@media (max-width: 480px) { .topbar .raggio select { background-position: right 6px center; } }
+/* tasti circolari sulla mappa (posizione, aggiorna): bianchi con il disegno blu, di giorno e di notte */
+.fab-col .fab:not(.fab-nero):not(.fab-paga) { background: #ffffff; color: #0000ff; }
+/* barre di Android sempre nere: copre di nero le zone dell'ora e dei tasti quando il telefono le rende trasparenti */
+html { background: #000; }
+body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 5000; background: #000; pointer-events: none; }
+body::before { top: 0; height: env(safe-area-inset-top, 0px); }
+body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
