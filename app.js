@@ -68,6 +68,8 @@
   const markerPerId = new Map();
   // "La tua auto" (sezione più sotto): segnaposto vuoto finché la sezione non è pronta
   let Auto = { posizione() {}, salva() {}, perElenco() { return null; }, marker() { return null; } };
+  // "Percorso" (OSRM, sezione più sotto): segnaposto vuoto finché la sezione non è pronta
+  let Percorso = { attivo() { return false; }, gps() {}, avvia() {} };
 
   // Da zoom 17 i singoli stalli, da zoom 18 il numero di posti stimato sulle strade
   const ZOOM_NUMERI_STRADE = 18;
@@ -677,7 +679,7 @@
     voce.push(distanzaParlata(l.distanza) + ", " + minutiParlati(l.distanza) + ".");
     return `<div class="pop" data-voce="${attr(voce.join(" "))}"><h3>${esc(titolo)}</h3>
       <p>${esc(l.tipo)}</p>${righe.map((r) => "<p>" + r + "</p>").join("")}
-      <a class="pop-vai" href="${linkNavigazione(l.lat, l.lon)}" target="_blank" rel="noopener">Portami qui</a></div>`;
+      <button type="button" class="pop-vai" data-vai="${l.lat},${l.lon}" data-modo="auto" data-nome="${attr(titolo)}">Portami qui</button></div>`;
   }
 
   function render() {
@@ -740,7 +742,7 @@
             (s.eta < 1 ? "adesso" : s.eta === 1 ? "1 minuto fa" : s.eta + " minuti fa") + ". " + distanzaParlata(s.distanza) + ".")}">
           <h3>${s.stato === "libero" ? "Posto segnalato libero" : "Posto appena occupato"}</h3>
           <p>${PL.formattaEta(s.eta)} · ${PL.formattaDistanza(s.distanza)}</p>
-          ${s.stato === "libero" ? `<a class="pop-vai" href="${linkNavigazione(s.lat, s.lon)}" target="_blank" rel="noopener">Portami qui</a>` : ""}</div>`, OPZ_POPUP)
+          ${s.stato === "libero" ? `<button type="button" class="pop-vai" data-vai="${s.lat},${s.lon}" data-modo="auto" data-nome="il posto libero">Portami qui</button>` : ""}</div>`, OPZ_POPUP)
         .addTo(livelli.segn);
       markerPerId.set("segn/" + s.id, m);
     }
@@ -848,7 +850,7 @@
     const spostato = !prima || prima.daGps !== daGps ||
       PL.distanza(prima.lat, prima.lon, lat, lon) > (cfg.ricaricaDopoMetri || 200);
     if (spostato) {
-      mappa.fitBounds(L.latLng(lat, lon).toBounds(stato.raggio * 2.1));
+      if (!Percorso.attivo()) mappa.fitBounds(L.latLng(lat, lon).toBounds(stato.raggio * 2.1));   // col percorso lo zoom resta
       carica();
     }
   }
@@ -865,6 +867,7 @@
     }
     if (window.QuiBussola) QuiBussola.gps(p.coords);   // cono dell'orientamento (bussola.js)
     Auto.posizione(p);   // salva da solo il parcheggio (sezione "La tua auto")
+    Percorso.gps(p);     // percorso sulla mappa: strada che manca, ricalcolo, arrivo
     $("btn-libero").disabled = false;
     $("btn-parcheggiato").disabled = false;
     if (stato.seguiGps) impostaCentro(lat, lon, true);
@@ -1121,7 +1124,8 @@
     if (document.hidden || !stato.gps) return;
     stato.seguiGps = true;
     stato.centro = { lat: stato.gps.lat, lon: stato.gps.lon, daGps: true };
-    mappa.setView([stato.gps.lat, stato.gps.lon], 16);
+    if (Percorso.attivo()) mappa.panTo([stato.gps.lat, stato.gps.lon]);
+    else mappa.setView([stato.gps.lat, stato.gps.lon], 16);
     carica(false);
   }
   function impostaAuto(sec) {
@@ -1137,6 +1141,7 @@
   // quando l'app va in secondo piano o il telefono viene bloccato: al ritorno lo si richiede.
   let autoAttivo = false, bloccoSchermo = null, richiestaInCorso = false;
   let schermoPerSalvaschermo = false;   // il salvaschermo è aperto o sta per aprirsi da solo
+  const vuoleSchermo = () => autoAttivo || schermoPerSalvaschermo || Percorso.attivo();   // col percorso sulla mappa lo schermo resta acceso
   function mostraOcchio() {
     $("occhio").hidden = !bloccoSchermo;
     $("occhio-mini").hidden = !bloccoSchermo;   // l'occhio si vede anche con le impostazioni chiuse
@@ -1144,7 +1149,7 @@
   }
   let timerAvvisoSchermo = null, tentativiSchermo = 0;
   async function aggiornaSchermoAcceso() {
-    const vuole = (autoAttivo || schermoPerSalvaschermo) && document.visibilityState === "visible";
+    const vuole = vuoleSchermo() && document.visibilityState === "visible";
     if (!vuole) {
       if (bloccoSchermo) { const b = bloccoSchermo; bloccoSchermo = null; b.release().catch(() => {}); }
       mostraOcchio();
@@ -1160,7 +1165,7 @@
     try {
       const b = await navigator.wakeLock.request("screen");
       b.addEventListener("release", () => { if (bloccoSchermo === b) { bloccoSchermo = null; mostraOcchio(); } });
-      if ((autoAttivo || schermoPerSalvaschermo) && document.visibilityState === "visible") bloccoSchermo = b;
+      if (vuoleSchermo() && document.visibilityState === "visible") bloccoSchermo = b;
       else b.release().catch(() => {});
     } catch (e) {
       if (e && e.name === "NotAllowedError") {
@@ -1181,7 +1186,7 @@
       if (++tentativiSchermo > 3) { if (toccato) avvisaSchermo(testo); }   // dopo 3 riprove non insiste più
       else timerAvvisoSchermo = setTimeout(async () => {
         await aggiornaSchermoAcceso();
-        const vuoleAncora = (autoAttivo || schermoPerSalvaschermo) && document.visibilityState === "visible";
+        const vuoleAncora = vuoleSchermo() && document.visibilityState === "visible";
         if (vuoleAncora && !bloccoSchermo && toccato) avvisaSchermo(testo);
       }, 3000);
     }
@@ -1199,7 +1204,7 @@
   // Alcuni browser concedono il blocco solo dopo un tocco: si riprova al primo tocco
   // Su iPhone il tocco "vale" alla fine (touchend / click), non quando il dito appoggia (pointerdown):
   // la richiesta fatta in pointerdown viene rifiutata con NotAllowedError.
-  const riprovaAlTocco = () => { toccato = true; if ((autoAttivo || schermoPerSalvaschermo) && !bloccoSchermo) { tentativiSchermo = 0; aggiornaSchermoAcceso(); } };
+  const riprovaAlTocco = () => { toccato = true; if (vuoleSchermo() && !bloccoSchermo) { tentativiSchermo = 0; aggiornaSchermoAcceso(); } };
   ["touchend", "click", "keydown"].forEach((ev) => document.addEventListener(ev, riprovaAlTocco, { passive: true, capture: true }));
   document.addEventListener("pointerdown", () => { toccato = true; }, { passive: true });
   let secAuto = cfg.autoRefreshSecondi ?? 120;
@@ -1613,7 +1618,7 @@
         <p>${giorno(posto.t)} alle ${ora(posto.t)} · ${MODI[posto.modo] || ""}</p>
         ${d != null ? `<p>${PL.formattaDistanza(d)} · ${PL.minutiA_piedi(d)} min a piedi</p>` : ""}
         <p class="fonte">Non è il posto giusto? Trascina il segnaposto dove hai lasciato l'auto.</p>
-        <a class="pop-vai" href="https://www.google.com/maps/dir/?api=1&destination=${posto.lat},${posto.lon}&travelmode=walking" target="_blank" rel="noopener">Portami all'auto</a>
+        <button type="button" class="pop-vai" data-vai="${posto.lat},${posto.lon}" data-modo="piedi" data-nome="la tua auto">Portami all'auto</button>
         <div class="pop-azioni"><button type="button" data-auto="qui">Sposta dove sono</button><button type="button" data-auto="via">Cancella</button></div></div>`;
     }
     function disegna() {
@@ -1801,6 +1806,7 @@
 
     // Apertura da sola: dopo "dopo" secondi senza tocchi, in guida o a piedi verso l'auto salvata
     function situazione() {
+      if (Percorso.attivo()) return false;   // col percorso sulla mappa il salvaschermo non si apre da solo
       const a = Auto.info();
       return a.inGuida || (a.v != null && a.v >= 15) || (!!a.posto && a.aPiedi);
     }
@@ -1982,7 +1988,7 @@
     $("btn-portami").addEventListener("click", () => {
       const a = Auto.info();
       if (!a.posto) { toast("Non c'è un'auto salvata: usa «Ho parcheggiato qui» quando parcheggi."); return; }
-      window.open("https://www.google.com/maps/dir/?api=1&destination=" + a.posto.lat + "," + a.posto.lon + "&travelmode=walking", "_blank", "noopener");
+      Percorso.avvia(a.posto.lat, a.posto.lon, "piedi", "la tua auto");
     });
     // Aperto dall'icona "Qui-Auto" sulla Home o dalla scorciatoia: ./?salvaschermo=1
     try {
@@ -1994,6 +2000,224 @@
       }
     } catch (e) { /* ignora */ }
     return { apri, chiudi, aggiorna, aperto: () => aperto };
+  })();
+
+  // ---------- Percorso sulla mappa (v58) ----------
+  // "Portami qui" (in auto) e "Portami all'auto" (a piedi) non aprono più Google Maps: il percorso
+  // lo calcola OSRM (server pubblico FOSSGIS, quello di openstreetmap.org) e viene disegnato sulla
+  // mappa di Qui-Parking. Se OSRM non risponde si prova BRouter; se non risponde nessuno dei due,
+  // nel riquadro in alto c'è il link per aprire Google Maps come prima.
+  // La mappa segue la posizione, il riquadro mostra quanto manca, il percorso viene ricalcolato
+  // se si esce dalla strada e sparisce all'arrivo. Niente indicazioni svolta per svolta.
+  Percorso = (function () {
+    const C = Object.assign({
+      osrm: { piedi: "https://routing.openstreetmap.de/routed-foot/route/v1/driving/", auto: "https://routing.openstreetmap.de/routed-car/route/v1/driving/" },
+      brouter: { url: "https://brouter.de/brouter", piedi: "hiking-mountain", auto: "car-fast" },
+      fuoriStradaMetri: { piedi: 35, auto: 50 },
+      arrivoMetri: { piedi: 20, auto: 35 },
+      ricalcoloSecondi: 15
+    }, cfg.percorso || {});
+    const strato = L.layerGroup().addTo(mappa);
+    let dest = null;         // { lat, lon, modo, nome }
+    let linea = null;        // { punti: [[lat, lon]…], cum: [metri…], tot, durata, fonte }
+    let calcolo = 0, ultimoCalcolo = 0, fuori = 0, arrivato = false, timerSegui = null, timerFine = null;
+
+    const el = $("percorso");
+    const ICONE = {
+      piedi: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="13.5" cy="4.5" r="2" fill="currentColor"/><path d="M10.5 21l2-6 2.5 2.5V21M8 12.5l1.8-4.2 3.7-.8 2.3 3.2 2.7 1.3M12 8l-1 5 2.5 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      auto: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 12.2h16v4.3H4z" fill="currentColor"/><path d="M6.5 16.5v2M17.5 16.5v2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>'
+    };
+    const minuti = (s) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); };
+
+    function riquadro(grande, piccolo, link) {
+      $("percorso-icona").innerHTML = ICONE[dest ? dest.modo : "auto"];
+      $("percorso-grande").textContent = grande;
+      $("percorso-piccolo").textContent = piccolo;
+      const a = $("percorso-gmaps");
+      a.hidden = !link;
+      if (link && dest) a.href = "https://www.google.com/maps/dir/?api=1&destination=" + dest.lat + "," + dest.lon + "&travelmode=" + (dest.modo === "piedi" ? "walking" : "driving");
+      el.classList.toggle("errore", !!link);
+      el.hidden = false;
+    }
+    const verso = () => (dest.modo === "piedi" ? "A piedi verso " : "In auto verso ") + dest.nome;
+
+    // --- calcolo del percorso ---
+    async function daOsrm(da) {
+      const url = C.osrm[dest.modo] + da.lon.toFixed(6) + "," + da.lat.toFixed(6) + ";" + dest.lon.toFixed(6) + "," + dest.lat.toFixed(6) +
+        "?overview=full&geometries=geojson&alternatives=false&steps=false";
+      const r = await fetchConTimeout(url, {}, 9000);
+      if (!r.ok) throw new Error("OSRM " + r.status);
+      const j = await r.json();
+      const rt = j && j.code === "Ok" && j.routes && j.routes[0];
+      if (!rt || !rt.geometry || !rt.geometry.coordinates.length) throw new Error("OSRM senza percorso");
+      return { punti: rt.geometry.coordinates.map((c) => [c[1], c[0]]), durata: rt.duration, fonte: "OSRM" };
+    }
+    async function daBrouter(da) {
+      const url = C.brouter.url + "?lonlats=" + da.lon.toFixed(6) + "," + da.lat.toFixed(6) + "|" + dest.lon.toFixed(6) + "," + dest.lat.toFixed(6) +
+        "&profile=" + C.brouter[dest.modo] + "&alternativeidx=0&format=geojson";
+      const r = await fetchConTimeout(url, {}, 12000);
+      if (!r.ok) throw new Error("BRouter " + r.status);
+      const j = await r.json();
+      const f = j && j.features && j.features[0];
+      if (!f || !f.geometry || !f.geometry.coordinates.length) throw new Error("BRouter senza percorso");
+      const punti = f.geometry.coordinates.map((c) => [c[1], c[0]]);
+      let durata = +(f.properties && f.properties["total-time"]);
+      if (!(durata > 0)) durata = lunghezza(punti) / (dest.modo === "piedi" ? 1.25 : 8.3);
+      return { punti, durata, fonte: "BRouter" };
+    }
+    function lunghezza(punti) { let t = 0; for (let i = 1; i < punti.length; i++) t += PL.distanza(punti[i - 1][0], punti[i - 1][1], punti[i][0], punti[i][1]); return t; }
+
+    async function calcola(motivo) {
+      if (!dest || !stato.gps) return;
+      const mio = ++calcolo;
+      ultimoCalcolo = Date.now();
+      fuori = 0;
+      const da = { lat: stato.gps.lat, lon: stato.gps.lon };
+      if (!linea) riquadro("Calcolo il percorso…", verso());
+      let r = null;
+      try { r = await daOsrm(da); }
+      catch (e1) {
+        try { r = await daBrouter(da); }
+        catch (e2) { r = null; try { Registro.evento("percorso non disponibile: " + (e1.message || e1) + " / " + (e2.message || e2)); } catch (e) { /* ignora */ } }
+      }
+      if (mio !== calcolo || !dest) return;   // nel frattempo è stato chiuso o ricalcolato
+      if (!r) {
+        if (!linea) riquadro("Nessun percorso", "Riprovo tra poco", true);
+        return;
+      }
+      const cum = [0];
+      for (let i = 1; i < r.punti.length; i++) cum.push(cum[i - 1] + PL.distanza(r.punti[i - 1][0], r.punti[i - 1][1], r.punti[i][0], r.punti[i][1]));
+      linea = { punti: r.punti, cum, tot: cum[cum.length - 1], durata: r.durata, fonte: r.fonte };
+      disegna();
+      try { Registro.evento("percorso " + motivo + " (" + r.fonte + ", " + dest.modo + "): " + Math.round(linea.tot) + " m, " + Math.round(r.durata / 60) + " min"); } catch (e) { /* ignora */ }
+      aggiornaRiquadro(da.lat, da.lon);
+      if (motivo === "avviato") {
+        // prima tutto il percorso, dopo 4 secondi la mappa segue la posizione (se intanto non l'hai spostata tu)
+        stato.seguiGps = false;
+        mappa.fitBounds(L.latLngBounds(r.punti.concat([[dest.lat, dest.lon]])), { paddingTopLeft: [24, 110], paddingBottomRight: [80, 110], maxZoom: 17 });
+        clearTimeout(timerSegui);
+        let mosso = false;
+        const segna = () => { mosso = true; };
+        mappa.once("dragstart", segna);
+        timerSegui = setTimeout(() => {
+          mappa.off("dragstart", segna);
+          if (mosso || !dest || !stato.gps) return;
+          stato.seguiGps = true;
+          mappa.setView([stato.gps.lat, stato.gps.lon], dest.modo === "piedi" ? 17 : 16);
+        }, 4000);
+      }
+    }
+
+    function disegna() {
+      strato.clearLayers();
+      if (!dest) return;
+      if (linea) {
+        const piedi = dest.modo === "piedi";
+        L.polyline(linea.punti, { color: "#ffffff", weight: piedi ? 9 : 10, opacity: .95, lineCap: "round", lineJoin: "round", interactive: false }).addTo(strato);
+        L.polyline(linea.punti, piedi
+          ? { color: "#0306ff", weight: 6, opacity: 1, dashArray: "1 11", lineCap: "round", interactive: false }
+          : { color: "#0306ff", weight: 6, opacity: .9, lineCap: "round", lineJoin: "round", interactive: false }).addTo(strato);
+      }
+      L.marker([dest.lat, dest.lon], { icon: L.divIcon({ className: "", html: '<div class="mk-arrivo"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }), interactive: false, zIndexOffset: 700 }).addTo(strato);
+    }
+
+    // --- dove sono rispetto al percorso ---
+    function vicino(lat, lon) {   // punto del percorso più vicino: distanza e metri che restano
+      const kx = Math.cos(lat * Math.PI / 180) * 111320, ky = 110540;
+      let best = { d: Infinity, resto: linea.tot };
+      for (let i = 1; i < linea.punti.length; i++) {
+        const [la1, lo1] = linea.punti[i - 1], [la2, lo2] = linea.punti[i];
+        const ax = (lo1 - lon) * kx, ay = (la1 - lat) * ky, bx = (lo2 - lon) * kx, by = (la2 - lat) * ky;
+        const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+        let t = l2 ? -(ax * dx + ay * dy) / l2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        const px = ax + t * dx, py = ay + t * dy, d = Math.hypot(px, py);
+        if (d < best.d) { const seg = linea.cum[i] - linea.cum[i - 1]; best = { d, resto: linea.tot - linea.cum[i - 1] - t * seg }; }
+      }
+      return best;
+    }
+    function aggiornaRiquadro(lat, lon) {
+      if (!linea) return;
+      const v = vicino(lat, lon);
+      const resto = Math.max(0, v.resto + Math.min(v.d, 60));
+      const sec = linea.tot > 0 ? linea.durata * (v.resto / linea.tot) : 0;
+      riquadro(PL.formattaDistanza(resto) + " · " + minuti(sec), verso());
+      return v;
+    }
+
+    function gps(p) {
+      if (!dest) return;
+      const { latitude: lat, longitude: lon, accuracy: acc } = p.coords;
+      if (stato.seguiGps) mappa.panTo([lat, lon], { animate: true });
+      if (arrivato) return;
+      if (!linea) { if (calcolo === 0 || Date.now() - ultimoCalcolo > C.ricalcoloSecondi * 1000) calcola(calcolo === 0 ? "avviato" : "ricalcolato"); return; }
+      const alArrivo = PL.distanza(lat, lon, dest.lat, dest.lon);
+      const v = aggiornaRiquadro(lat, lon);
+      if (alArrivo <= C.arrivoMetri[dest.modo] || (v.resto <= C.arrivoMetri[dest.modo] && v.d <= C.fuoriStradaMetri[dest.modo])) { arriva(); return; }
+      if (!(acc > 30) && v.d > C.fuoriStradaMetri[dest.modo]) fuori++; else fuori = 0;
+      if (fuori >= 2 && Date.now() - ultimoCalcolo > C.ricalcoloSecondi * 1000) calcola("ricalcolato");
+    }
+
+    function arriva() {
+      arrivato = true;
+      riquadro(dest.modo === "piedi" && dest.nome === "la tua auto" ? "Sei arrivato all'auto" : "Sei arrivato", "Si chiude da solo");
+      el.classList.add("arrivato");
+      try { Registro.evento("percorso: arrivato (" + dest.nome + ")"); } catch (e) { /* ignora */ }
+      const sn = window.speechSynthesis;
+      if (sn && suoniAttivi && !document.hidden) {
+        const u = new SpeechSynthesisUtterance("Sei arrivato.");
+        u.lang = "it-IT"; const vv = vocItaliana(); if (vv) u.voice = vv;
+        sn.speak(u);
+      }
+      clearTimeout(timerFine);
+      timerFine = setTimeout(() => chiudi(), 8000);
+    }
+
+    function avvia(lat, lon, modo, nome) {
+      lat = +lat; lon = +lon;
+      if (!isFinite(lat) || !isFinite(lon)) return;
+      if (stato.gps && PL.distanza(stato.gps.lat, stato.gps.lon, lat, lon) <= C.arrivoMetri[modo === "piedi" ? "piedi" : "auto"]) { toast("Sei già qui."); return; }
+      clearTimeout(timerFine); clearTimeout(timerSegui);
+      dest = { lat, lon, modo: modo === "piedi" ? "piedi" : "auto", nome: nome || "la meta" };
+      linea = null; calcolo = 0; arrivato = false; fuori = 0;
+      el.classList.remove("arrivato");
+      mappa.closePopup();
+      try { if (Salvaschermo.aperto()) Salvaschermo.chiudi(); } catch (e) { /* ignora */ }
+      try { mappa.attributionControl.addAttribution(ATTR); } catch (e) { /* ignora */ }
+      disegna();
+      aggiornaSchermoAcceso();   // dal tocco: sull'iPhone lo schermo resta acceso
+      if (stato.gps) calcola("avviato");
+      else riquadro("Aspetto la posizione GPS…", verso());
+    }
+    function chiudi() {
+      if (!dest) return;
+      try { Registro.evento("percorso chiuso"); } catch (e) { /* ignora */ }
+      dest = null; linea = null; calcolo++; arrivato = false;
+      clearTimeout(timerFine); clearTimeout(timerSegui);
+      strato.clearLayers();
+      el.hidden = true;
+      el.classList.remove("arrivato");
+      try { mappa.attributionControl.removeAttribution(ATTR); } catch (e) { /* ignora */ }
+      aggiornaSchermoAcceso();
+    }
+    const ATTR = 'Percorsi: <a href="https://project-osrm.org/" target="_blank" rel="noopener">OSRM</a> · FOSSGIS';
+
+    $("percorso-chiudi").addEventListener("click", (e) => { e.stopPropagation(); chiudi(); });
+    $("percorso-testo").addEventListener("click", () => {   // tocco sul riquadro: torna a seguire la posizione
+      if (!stato.gps) return;
+      stato.seguiGps = true;
+      mappa.setView([stato.gps.lat, stato.gps.lon], Math.max(mappa.getZoom(), dest && dest.modo === "piedi" ? 17 : 16));
+    });
+    // "Portami qui" / "Portami all'auto" nelle finestrelle della mappa
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest(".pop-vai[data-vai]");
+      if (!b) return;
+      e.preventDefault();
+      const [la, lo] = b.dataset.vai.split(",");
+      avvia(la, lo, b.dataset.modo, b.dataset.nome);
+    });
+
+    return { attivo: () => !!dest, gps, avvia, chiudi };
   })();
 
   avviaGps();

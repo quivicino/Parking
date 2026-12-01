@@ -4,7 +4,7 @@
  */
 window.POSTOLIBERO_CONFIG = {
   // Versione dell'app, mostrata in fondo alla pagina Elenco. Aumentala a ogni aggiornamento.
-  versione: "57",
+  versione: "58",
 
   // Raggio di ricerca iniziale in metri (modificabile anche dall'app)
   raggioMetri: 1000,
@@ -45,6 +45,15 @@ window.POSTOLIBERO_CONFIG = {
   salvaschermo: { dopoSecondi: 60, neroDopoSecondi: 30 },
   // Casa e Lavoro: raggio (metri) in cui l'auto non viene salvata e il posto non viene segnalato
   zonePrivateMetri: 150,
+  // Percorso sulla mappa (v58): "Portami qui" in auto, "Portami all'auto" a piedi.
+  // Prima OSRM (server pubblico FOSSGIS), se non risponde BRouter, altrimenti link a Google Maps.
+  percorso: {
+    osrm: { piedi: "https://routing.openstreetmap.de/routed-foot/route/v1/driving/", auto: "https://routing.openstreetmap.de/routed-car/route/v1/driving/" },
+    brouter: { url: "https://brouter.de/brouter", piedi: "hiking-mountain", auto: "car-fast" },
+    fuoriStradaMetri: { piedi: 35, auto: 50 },   // oltre, per due posizioni di fila, si ricalcola
+    arrivoMetri: { piedi: 20, auto: 35 },
+    ricalcoloSecondi: 15
+  },
 
   // "Paga la sosta" (nel salvaschermo): app proposte e app ammesse sulle strisce blu per Comune.
   // android = nome del pacchetto (Play Store), ios = numero dell'app nell'App Store, web = sito.
