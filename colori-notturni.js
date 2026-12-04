@@ -1,8 +1,8 @@
 /*
  * Qui – impostazione COLORI NOTTURNI (file uguale in tutte le app Qui).
  *
- *   Sì (predefinito): quando il telefono è in tema scuro l'app passa ai colori notturni, come sempre.
- *   No: l'app resta sempre con i colori diurni, anche col telefono in tema scuro.
+ *   No (predefinito): l'app resta sempre con i colori diurni, anche col telefono in tema scuro.
+ *   Sì: quando il telefono è in tema scuro l'app passa ai colori notturni.
  *
  * Va caricato nel <head> subito DOPO i fogli di stile (<link> e <style>): il browser lo esegue quando li ha
  * già letti, così con «No» non si vede nemmeno un attimo di colori scuri.
@@ -18,7 +18,7 @@
   var spente = []; // regole @media (prefers-color-scheme: dark) spente, col testo originale
 
   function leggi() {
-    try { return localStorage.getItem(CHIAVE) !== "0"; } catch (e) { return true; }
+    try { return localStorage.getItem(CHIAVE) === "1"; } catch (e) { return false; }
   }
   function salva(attivi) {
     try { localStorage.setItem(CHIAVE, attivi ? "1" : "0"); } catch (e) { /* ignora */ }
