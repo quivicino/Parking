@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css?v=59">
   <link rel="stylesheet" href="qui-tema.css?v=1">
+  <script src="colori-notturni.js?v=1" data-chiave="postolibero.notturni"></script>
 </head>
 <body>
   <div class="app">
@@ -144,6 +145,14 @@
             <option value="stradale" selected>Stradale</option>
             <option value="grande">Stradale, nomi grandi</option>
             <option value="satellite">Satellite</option>
+          </select>
+        </label>
+
+        <label class="auto" for="notturni">
+          <span>COLORI NOTTURNI</span>
+          <select id="notturni">
+            <option value="1" selected>Sì</option>
+            <option value="0">No</option>
           </select>
         </label>
 
@@ -299,6 +308,8 @@
             <dt>MAPPA</dt>
             <dd><b>Stradale</b> mostra la cartina di OpenStreetMap; <b>Stradale, nomi grandi</b> la stessa cartina con i nomi delle vie scritti il doppio più grandi (un po' meno nitida); <b>Satellite</b> mostra le foto aeree con sopra i nomi di strade e paesi,
               utile per riconoscere i parcheggi dall'alto.</dd>
+            <dt>COLORI NOTTURNI</dt>
+            <dd><b>Sì</b>: quando il telefono è in tema scuro anche l'app passa ai colori notturni. <b>No</b>: l'app resta sempre con i colori di giorno. Parte da Sì.</dd>
             <dt>LETTURA VOCALE</dt>
             <dd>Quando tocchi un segnaposto, l'app legge ad alta voce il riquadro. L'app usa da sola la voce italiana più naturale installata sul telefono. Per averne una migliore sull'iPhone vai in <b>Impostazioni › Accessibilità › Contenuto letto › Voci › Italiano</b>, tocca <b>Alice</b> o <b>Federica</b> e scarica la versione <b>Premium</b> (o <b>Migliorata</b>), poi chiudi e riapri l'app.</dd>
           </dl>
@@ -410,7 +421,7 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="config.js?v=58"></script>
+  <script src="config.js?v=59"></script>
   <script src="core.js?v=35"></script>
   <script src="segnalazioni.js?v=34"></script>
   <script src="app.js?v=58"></script>
