@@ -990,8 +990,15 @@
     render();
   }
   function apriFiltri(apri) {
-    $("filtri-lista").hidden = !apri;
+    const l = $("filtri-lista");
+    l.hidden = !apri;
     $("btn-filtri").setAttribute("aria-expanded", String(apri));
+    if (apri) {
+      // v63: la tendina parte dal bordo sinistro dello schermo, così non va davanti ai pulsanti tondi a destra
+      const m = l.offsetParent ? l.offsetParent.getBoundingClientRect() : { left: 0 };
+      l.style.left = Math.round(12 - m.left) + "px";
+      l.style.right = "auto";
+    }
   }
   try {
     const salvato = localStorage.getItem("postolibero.tipi");

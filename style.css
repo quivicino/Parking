@@ -833,3 +833,66 @@ body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
 .percorso-gmaps[hidden] { display: none; }
 .percorso-chiudi { width: 38px; height: 38px; }
 .percorso.errore { padding-left: 12px; }
+
+/* ---- v63: la regola del 70% vale per tutte le finestre, non solo per i riquadri della mappa ---- */
+:root { --largo-70: min(70vw, 460px); }
+/* «Paga la sosta»: non più a tutta larghezza, una scheda al 70% staccata dal fondo */
+.ss-foglio { align-items: flex-end; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
+.ss-foglio-box { width: var(--largo-70); max-width: none; border-radius: 20px; padding: 16px 14px 14px; max-height: calc(100% - 32px); }
+.ss-foglio-box h2 { font-size: 20px; }
+.ss-comune { margin-bottom: 10px; font-size: 14px; }
+.ss-app-lista { gap: 8px; }
+.ss-app-apri { flex-wrap: wrap; gap: 4px 8px; padding: 11px 12px; font-size: 16px; border-radius: 12px; }
+.ss-app-badge { font-size: 11.5px; padding: 3px 8px; }
+.ss-app-togli { width: 40px; border-radius: 12px; font-size: 16px; }
+.ss-altre, .ss-nota { font-size: 12.5px; }
+.ss-foglio-azioni { gap: 8px; margin-top: 12px; }
+.ss-foglio-azioni button { padding: 11px 10px; font-size: 14px; }
+/* menu «Azioni» (anche nel salvaschermo) */
+.menu-aiuto { width: var(--largo-70); padding: 6px; gap: 2px; }
+.menu-aiuto button { gap: 10px; padding: 8px 8px; font-size: 15px; }
+.menu-aiuto .mi { width: 38px; height: 38px; }
+.menu-aiuto .mi svg { width: 21px; height: 21px; }
+/* tendina dei filtri */
+.filtri-lista { width: var(--largo-70); }
+/* avviso «Parcheggio salvato · Annulla» */
+.avviso-auto { width: auto; max-width: var(--largo-70); font-size: 15px; gap: 8px; }
+.avviso-auto button { padding: 9px 11px; font-size: 14px; }
+/* riquadro del percorso: 70% anche lui; l'icona a piedi/in auto lascia il posto ai numeri */
+.percorso { right: auto; width: var(--largo-70); box-sizing: border-box; padding-left: 12px; }
+.percorso-icona { display: none; }
+/* registro di prova */
+.registro-box { width: var(--largo-70); margin: 0 auto 16px; border-radius: 18px; }
+/* finestra «Metti Qui-Parking sul telefono» */
+.installa { left: 0; right: 0; margin-inline: auto; width: var(--largo-70); max-width: none; box-sizing: border-box; padding: 14px; }
+.installa-testa h2 { font-size: 18px; }
+.installa-testa img { width: 40px; height: 40px; }
+.installa-testa p { font-size: 13.5px; }
+.installa-corpo { font-size: 14.5px; line-height: 1.4; }
+.installa-azioni { gap: 8px; }
+.installa-azioni button { min-height: 42px; font-size: 15px; }
+
+/* ---- v63: le finestre non vanno mai davanti ai pulsanti ----
+   Pulsanti da lasciare liberi: barra in alto (alta 56 px + la tacca), tondi a destra (ultimi 64 px dello
+   schermo), «Azioni» in basso a sinistra (fino a 84 px dal fondo). Le finestre stanno a sinistra, larghe al
+   massimo il 70% (quindi non arrivano ai tondi), sotto la barra e sopra «Azioni». */
+:root {
+  --sopra-azioni: calc(84px + env(safe-area-inset-bottom, 0px));
+  --sotto-barra: calc(64px + env(safe-area-inset-top, 0px));
+  --alto-libero: calc(100% - 64px - 84px - 8px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+/* «Paga la sosta» */
+.ss-foglio { justify-content: flex-start; padding: 0 0 var(--sopra-azioni) 12px; }
+.ss-foglio-box { max-height: var(--alto-libero); }
+/* nel salvaschermo non ci sono barra e tondi: la scheda resta al centro, sopra «Azioni» */
+#salvaschermo:not([hidden]) ~ #ss-foglio { justify-content: center; padding-left: 0; }
+/* «Metti Qui-Parking sul telefono» */
+.installa { left: 12px; right: auto; margin: 0; bottom: var(--sopra-azioni); max-height: var(--alto-libero); }
+/* registro di prova */
+.registro-box { margin: 0 0 var(--sopra-azioni) 12px; max-height: var(--alto-libero); }
+/* avviso con «Paga la sosta» aperto: sotto la barra, a sinistra */
+body.foglio-aperto .avviso-auto { top: var(--sotto-barra); left: 12px; transform: none; }
+/* messaggi brevi */
+.toast { max-width: var(--largo-70); }
+/* tendina dei filtri: la posizione a sinistra la mette app.js; in altezza finisce sopra «Azioni» */
+.filtri-lista { max-height: calc(100vh - 64px - 84px - 18px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
