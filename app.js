@@ -2345,6 +2345,19 @@
     return { attivo: () => !!dest, gps, avvia, chiudi };
   })();
 
+  // v62: sull'iPhone, toccando «Cerca indirizzo» o una tendina con scritte sotto i 16 px, la pagina si
+  // ingrandiva e restava ingrandita e spostata (bordi tagliati, barra in alto mezza nascosta, fascia nera in basso).
+  // maximum-scale=1 nel viewport toglie l'ingrandimento; qui, quando la tastiera si chiude, la pagina torna al suo posto.
+  document.addEventListener("focusout", (e) => {
+    if (!e.target.matches || !e.target.matches("input, select, textarea")) return;
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a.matches && a.matches("input, select, textarea")) return;   // passato a un altro campo
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+      mappa.invalidateSize();
+    }, 300);
+  });
+
   avviaGps();
   caricaZtl();
 
