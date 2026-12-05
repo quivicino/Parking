@@ -643,8 +643,22 @@
     return n === 1 ? "1 minuto a piedi" : n + " minuti a piedi";
   }
   const attr = (t) => String(t).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  const OPZ_POPUP = { maxWidth: 360, minWidth: 260, autoPanPadding: [16, 90] };
+  // Riquadri larghi al massimo il 70% dello schermo (32 px: margini interni e bordo), come in Qui Car.
+  // Lo spostamento della mappa lo fa liberaRiquadro, che misura i pulsanti veri.
+  const OPZ_POPUP = {
+    get maxWidth() { return Math.min(360, Math.floor(window.innerWidth * 0.7) - 32); },
+    get minWidth() { return Math.min(260, Math.floor(window.innerWidth * 0.7) - 32); },
+    autoPan: false
+  };
 
+  // Data semplice (v61, come Qui Car): «Dato delle 10:23» se è di oggi, poi «Dato di ieri», «Dato di 3 giorni fa»
+  function datoDel(t) {
+    const d = new Date(t);
+    if (isNaN(d)) return "";
+    const g = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+    if (g <= 0) return "Dato delle " + d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+    return g === 1 ? "Dato di ieri" : "Dato di " + g + " giorni fa";
+  }
   function popupLuogo(l) {
     const righe = [], voce = [];
     const titolo = l.nome || l.via || l.tipo;
@@ -653,7 +667,7 @@
     if (l.fonte === "opendata") {
       righe.push(`<b style="color:var(--libero)">${l.liberi} posti liberi</b>${l.capienza ? " su " + l.capienza : ""}`);
       voce.push(l.liberi > 0 ? `${l.liberi} posti liberi${l.capienza ? " su " + l.capienza : ""}.` : "Pieno.");
-      if (l.aggiornato) righe.push("Dato del " + esc(new Date(l.aggiornato).toLocaleString("it-IT")));
+      if (l.aggiornato) righe.push(esc(datoDel(l.aggiornato)));
       righe.push("Fonte: " + esc(l.fonteNome));
     } else {
       if (l.capienza) {
@@ -1073,7 +1087,7 @@
     const scelta = (buone.length ? buone : it).slice().sort((a, b) => punteggioVoce(b) - punteggioVoce(a));
     return scelta[0] || null;
   }
-  function leggi(testo) {
+  function leggi(testo, fine) {
     if (!sintesi || !testo) return;
     sintesi.cancel();
     const u = new SpeechSynthesisUtterance(testo);
@@ -1081,15 +1095,109 @@
     const v = vocItaliana();
     if (v) u.voice = v;
     u.rate = 1;
+    if (fine) u.onend = fine;
     sintesi.speak(u);
   }
+
+  // ---------- «Ti porto lì?» a voce (v61, come Qui Car) ----------
+  // Dopo la lettura del riquadro, e una pausa per guardare lo schermo, l'app chiede «Ti porto lì?»
+  // (sulla tua auto «Ti porto all'auto?») e ascolta: se dici «sì» fa come il pulsante «Portami qui».
+  let domanda = "3";
+  try { domanda = localStorage.getItem("postolibero.domanda") || "3"; } catch (e) { /* ignora */ }
+  let giroDomanda = 0;   // cambia a ogni riquadro aperto o chiuso: annulla le domande vecchie
+  const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function ascolta() {
+    if (!Riconoscimento) return Promise.resolve("");
+    return new Promise((ok) => {
+      const r = new Riconoscimento();
+      r.lang = "it-IT"; r.interimResults = false; r.maxAlternatives = 3;
+      let fatto = false;
+      const fine = (t) => { if (!fatto) { fatto = true; ok(t); } };
+      r.onresult = (e) => fine(Array.from(e.results[0] || []).map((a) => a.transcript).join(" "));
+      r.onerror = () => fine("");
+      r.onend = () => fine("");
+      try { r.start(); } catch (err) { fine(""); }
+      setTimeout(() => { try { r.stop(); } catch (err) { /* già fermo */ } }, 6000);
+    });
+  }
+  const RISPOSTA_SI = /(^|[^a-zà-ù])(s[iì]|certo|ok|okay|vai|andiamo|portami|perfetto|volentieri)(?![a-zà-ù])/i;
+  function chiediSePortare(pop, giro) {
+    const b = pop.querySelector(".pop-vai[data-vai]");
+    if (!b || domanda === "no" || !Riconoscimento || giro !== giroDomanda) return;
+    const auto = b.dataset.modo === "piedi";
+    setTimeout(() => {
+      if (giro !== giroDomanda) return;
+      leggi(auto ? "Ti porto all'auto?" : "Ti porto lì?", async () => {
+        if (giro !== giroDomanda) return;
+        const risposta = await ascolta();
+        if (giro !== giroDomanda) return;
+        if (RISPOSTA_SI.test(risposta)) {
+          leggi(auto ? "Ti porto all'auto." : "Ti porto lì.");
+          b.click();
+        }
+      });
+    }, (+domanda || 0) * 1000);
+  }
   mappa.on("popupopen", (e) => {
+    const giro = ++giroDomanda;
     if (!letturaAttiva) return;
     const el = e.popup.getElement && e.popup.getElement();
     const pop = el ? el.querySelector(".pop") : null;
-    if (pop) leggi(pop.dataset.voce);
+    if (pop) leggi(pop.dataset.voce, () => chiediSePortare(pop, giro));
   });
-  mappa.on("popupclose", () => { if (sintesi) sintesi.cancel(); });
+  mappa.on("popupclose", () => { giroDomanda++; if (sintesi) sintesi.cancel(); });
+  if (Riconoscimento && sintesi) $("riga-domanda").hidden = false;
+  $("domanda").value = domanda;
+  $("domanda").addEventListener("change", (e) => {
+    domanda = e.target.value;
+    try { localStorage.setItem("postolibero.domanda", domanda); } catch (err) { /* ignora */ }
+  });
+
+  // ---------- Riquadri mai sopra i pulsanti (v61, come Qui Car) ----------
+  // Barra in alto, pulsanti tondi a destra, «Azioni» in basso, riquadro del percorso e avviso dell'auto:
+  // quando un riquadro si apre la mappa si sposta per lasciarlo nella zona libera; se poi la mappa
+  // viene trascinata e il riquadro finisce sotto un pulsante, torna da solo nello spazio libero.
+  function zonaLibera() {
+    const m = mappa.getContainer().getBoundingClientRect();
+    const z = { top: m.top + 12, left: m.left + 12, right: m.right - 12, bottom: m.bottom - 12 };
+    const vis = (el) => el && !el.hidden && el.offsetParent !== null ? el.getBoundingClientRect() : null;
+    const col = vis(document.querySelector(".fab-col"));
+    if (col) z.right = Math.min(z.right, col.left - 8);
+    for (const sel of ["#btn-aiuto", "#avviso-auto"]) {
+      const r = vis(document.querySelector(sel));
+      if (r && r.top < z.bottom) z.bottom = Math.min(z.bottom, r.top - 8);
+    }
+    const p = vis($("percorso"));
+    if (p && p.bottom > z.top) z.top = p.bottom + 8;
+    return z;
+  }
+  function spostamentoRiquadro(popup) {
+    const el = popup && popup.getElement && popup.getElement();
+    if (!el) return null;
+    const r = el.getBoundingClientRect(), z = zonaLibera();
+    let dx = 0, dy = 0;
+    if (r.right > z.right) dx = r.right - z.right;
+    if (r.left - dx < z.left) dx = r.left - z.left;
+    if (r.bottom > z.bottom) dy = r.bottom - z.bottom;
+    if (r.top - dy < z.top) dy = r.top - z.top;   // troppo alto per lo spazio: si vede l'inizio del riquadro
+    return { dx: Math.round(dx), dy: Math.round(dy) };
+  }
+  let riquadroInSpostamento = false;
+  function liberaRiquadro(popup) {
+    const s = spostamentoRiquadro(popup);
+    if (!s || (Math.abs(s.dx) < 2 && Math.abs(s.dy) < 2)) return;
+    riquadroInSpostamento = true;
+    stato.seguiGps = false;   // altrimenti al prossimo GPS la mappa tornerebbe indietro
+    mappa.panBy([s.dx, s.dy], { animate: true, duration: 0.25 });
+  }
+  mappa.on("popupopen", (e) => { requestAnimationFrame(() => liberaRiquadro(e.popup)); });
+  mappa.on("moveend", () => {
+    if (riquadroInSpostamento) { riquadroInSpostamento = false; return; }
+    const popup = mappa._popup;
+    if (!popup || !mappa.hasLayer(popup)) return;
+    liberaRiquadro(popup);
+  });
+  window.addEventListener("resize", () => { if (mappa._popup && mappa.hasLayer(mappa._popup)) liberaRiquadro(mappa._popup); });
   if (!sintesi) { $("riga-lettura").hidden = true; }
   $("lettura").value = letturaAttiva ? "1" : "0";
   $("lettura").addEventListener("change", (e) => {
@@ -2033,13 +2141,30 @@
       $("percorso-icona").innerHTML = ICONE[dest ? dest.modo : "auto"];
       $("percorso-grande").textContent = grande;
       $("percorso-piccolo").textContent = piccolo;
+      // navigatore esterno (v61): sempre a portata di dito, Google Maps già in navigazione o Mappe di Apple
       const a = $("percorso-gmaps");
-      a.hidden = !link;
-      if (link && dest) a.href = "https://www.google.com/maps/dir/?api=1&destination=" + dest.lat + "," + dest.lon + "&travelmode=" + (dest.modo === "piedi" ? "walking" : "driving");
+      if (dest) a.href = linkNavigatore(dest.lat, dest.lon, dest.modo);
+      a.hidden = !dest;
       el.classList.toggle("errore", !!link);
       el.hidden = false;
     }
     const verso = () => (dest.modo === "piedi" ? "A piedi verso " : "In auto verso ") + dest.nome;
+    // Google Maps con dir_action=navigate parte da solo in navigazione; Mappe di Apple aspetta che si tocchi «Vai».
+    function linkNavigatore(lat, lon, modo) {
+      let nav = "google";
+      try { nav = localStorage.getItem("postolibero.navigatore") || "google"; } catch (e) { /* ignora */ }
+      if (nav === "apple") return "https://maps.apple.com/?daddr=" + lat + "," + lon + "&dirflg=" + (modo === "piedi" ? "w" : "d");
+      return "https://www.google.com/maps/dir/?api=1&destination=" + lat + "," + lon + "&travelmode=" + (modo === "piedi" ? "walking" : "driving") + "&dir_action=navigate";
+    }
+    $("percorso-gmaps").addEventListener("click", () => { try { Registro.evento("percorso: aperto il navigatore esterno"); } catch (e) { /* ignora */ } });
+    (function () {
+      const sel = $("navigatore");
+      try { sel.value = localStorage.getItem("postolibero.navigatore") || "google"; } catch (e) { /* ignora */ }
+      sel.addEventListener("change", () => {
+        try { localStorage.setItem("postolibero.navigatore", sel.value); } catch (e) { /* ignora */ }
+        if (dest) $("percorso-gmaps").href = linkNavigatore(dest.lat, dest.lon, dest.modo);
+      });
+    })();
 
     // --- calcolo del percorso ---
     async function daOsrm(da) {

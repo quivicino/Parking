@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=59">
+  <link rel="stylesheet" href="style.css?v=61">
   <link rel="stylesheet" href="qui-tema.css?v=1">
   <script src="colori-notturni.js?v=2" data-chiave="postolibero.notturni"></script>
 </head>
@@ -68,7 +68,7 @@
         <button type="button" class="percorso-testo" id="percorso-testo" aria-label="Segui la mia posizione sul percorso">
           <b id="percorso-grande">Calcolo il percorso…</b><small id="percorso-piccolo"></small>
         </button>
-        <a class="percorso-gmaps" id="percorso-gmaps" href="#" target="_blank" rel="noopener" hidden aria-label="Apri il percorso in Google Maps">Maps</a>
+        <a class="percorso-gmaps" id="percorso-gmaps" href="#" target="_blank" rel="noopener" hidden aria-label="Apri il navigatore" title="Apri il navigatore"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20.5 3.5 3.8 10.6c-.8.3-.7 1.4.1 1.6l6.6 1.6 1.6 6.6c.2.8 1.3.9 1.6.1L20.5 3.5Z" fill="currentColor"/></svg></a>
         <button type="button" class="percorso-chiudi" id="percorso-chiudi" aria-label="Chiudi il percorso">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
         </button>
@@ -212,6 +212,25 @@
             <option value="0">Spenta</option>
           </select>
         </label>
+
+        <label class="auto" for="domanda" id="riga-domanda" hidden>
+          <span>TI PORTO LÌ?</span>
+          <select id="domanda">
+            <option value="no">Non chiedere</option>
+            <option value="0">Chiedi subito</option>
+            <option value="3" selected>Chiedi dopo 3 s</option>
+            <option value="5">Chiedi dopo 5 s</option>
+            <option value="10">Chiedi dopo 10 s</option>
+          </select>
+        </label>
+
+        <label class="auto" for="navigatore" id="riga-navigatore">
+          <span>NAVIGATORE</span>
+          <select id="navigatore">
+            <option value="google" selected>Google Maps</option>
+            <option value="apple">Mappe di Apple</option>
+          </select>
+        </label>
         </div>
 
         <div class="sommario" id="sommario">
@@ -270,7 +289,7 @@
             <li><span class="g-segno"><span class="io"></span></span><div><b>Punto azzurro</b>: sei tu. Il <b>cono azzurro</b> mostra dove è rivolto il telefono (su iPhone tocca il pulsante della posizione e consenti <i>Movimento e orientamento</i>). Il <b>cerchio tratteggiato</b> è il raggio di ricerca.</div></li>
           </ul>
           <p>Tocca un segnaposto per aprire il <b>riquadro</b> con nome, posti, tariffa e distanza: l'app lo legge ad alta voce
-            (se la lettura vocale è attiva). Il pulsante <b>Portami qui</b> disegna sulla mappa il percorso in auto (in alto quanto manca; ✕ per chiuderlo).</p>
+            (se la lettura vocale è attiva). Il pulsante <b>Portami qui</b> disegna sulla mappa il percorso in auto (in alto quanto manca, la freccia per aprire il navigatore, ✕ per chiuderlo). I riquadri non coprono mai i pulsanti: se trascini la mappa, tornano da soli nello spazio libero.</p>
           <p>Avvicinando molto la mappa compaiono anche i singoli stalli disegnati come piccoli quadratini.</p>
         </section>
 
@@ -312,6 +331,10 @@
             <dd><b>Sì</b>: quando il telefono è in tema scuro anche l'app passa ai colori notturni. <b>No</b>: l'app resta sempre con i colori di giorno. Parte da No.</dd>
             <dt>LETTURA VOCALE</dt>
             <dd>Quando tocchi un segnaposto, l'app legge ad alta voce il riquadro. L'app usa da sola la voce italiana più naturale installata sul telefono. Per averne una migliore sull'iPhone vai in <b>Impostazioni › Accessibilità › Contenuto letto › Voci › Italiano</b>, tocca <b>Alice</b> o <b>Federica</b> e scarica la versione <b>Premium</b> (o <b>Migliorata</b>), poi chiudi e riapri l'app.</dd>
+            <dt>TI PORTO LÌ?</dt>
+            <dd>Dopo la lettura, e la pausa che scegli, l'app chiede «Ti porto lì?» (sulla tua auto «Ti porto all'auto?») e ascolta: se rispondi «sì» disegna il percorso come il pulsante <b>Portami qui</b>. La prima volta il telefono chiede il permesso di usare il microfono.</dd>
+            <dt>NAVIGATORE</dt>
+            <dd>Nel riquadro del percorso, in alto, il tasto con la freccia apre il navigatore che scegli qui: <b>Google Maps</b> parte subito in navigazione, <b>Mappe di Apple</b> aspetta che tocchi «Vai».</dd>
           </dl>
           <p>Sotto trovi tre numeri riassuntivi (posti liberi nei parcheggi, posti segnalati liberi, aree di sosta in zona),
             e l'<b>elenco</b>: prima i posti sicuramente liberi, poi gli altri dal più vicino. I tipi scelti sulla mappa valgono anche qui.
@@ -421,10 +444,10 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="config.js?v=59"></script>
+  <script src="config.js?v=61"></script>
   <script src="core.js?v=35"></script>
   <script src="segnalazioni.js?v=34"></script>
-  <script src="app.js?v=58"></script>
+  <script src="app.js?v=61"></script>
   <script src="installa.js?v=35"></script>
   <script src="bussola.js?v=58"></script>
   <!-- Statistiche d'uso anonime, senza cookie: https://parcheggi.goatcounter.com

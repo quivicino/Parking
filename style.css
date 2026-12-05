@@ -813,3 +813,23 @@ html { background: #000; }
 body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 5000; background: #000; pointer-events: none; }
 body::before { top: 0; height: env(safe-area-inset-top, 0px); }
 body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
+
+/* ---- v61: riquadri come Qui Car (70% dello schermo, più compatti) ---- */
+.leaflet-popup-content { font: 17px/1.25 var(--font-body); margin: 12px 14px; }
+.pop h3 { margin: 0 34px 4px 0; font: 700 22px/1.15 var(--font-display); }
+.pop p { margin: 2px 0; }
+.pop .fonte { font-size: 12px; }
+.pop .pop-vai { margin-top: 10px; padding: 11px 14px; font: 700 18px/1.1 var(--font-body); }
+.pop .pop-azioni { margin-top: 8px; }
+.pop .pop-azioni button { min-height: 40px; font-size: 14px; }
+.leaflet-container a.leaflet-popup-close-button { width: 40px; height: 40px; }
+
+/* ---- v61: tasto del navigatore esterno nel riquadro del percorso ---- */
+.percorso { gap: 8px; padding: 8px; }
+.percorso-icona { width: 34px; height: 34px; }
+.percorso-icona svg { width: 20px; height: 20px; }
+.percorso-testo b { font-size: 18px; }
+.percorso-gmaps { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 50%; background: #fff; color: #0306ff; }
+.percorso-gmaps[hidden] { display: none; }
+.percorso-chiudi { width: 38px; height: 38px; }
+.percorso.errore { padding-left: 12px; }
