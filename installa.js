@@ -3,6 +3,7 @@
  * Android/Chrome: pulsante che apre la finestra di installazione del telefono.
  * iPhone/iPad: i passaggi di Safari (Condividi → Aggiungi alla schermata Home).
  * Dentro WhatsApp, Facebook o Instagram non si può installare: spiega come aprire la pagina nel browser.
+ * Nelle app Qui Car (user agent con «QuiCar/») non compare niente.
  * Il riquadro compare da solo poco dopo l'avvio, solo se l'app è aperta nel browser; «Più tardi» lo
  * nasconde per qualche giorno. La voce «Installa l'app» nella pagina Elenco lo riapre quando vuoi.
  */
@@ -13,7 +14,10 @@
   const GIORNI_PAUSA = 5;
   const ua = navigator.userAgent || "";
 
+  // Dentro le app Qui Car (iPhone e Android) la pagina è già un'app: niente avvisi di installazione.
+  const appQuiCar = /QuiCar\//.test(navigator.userAgent || "");
   const installata = () =>
+    appQuiCar ||
     navigator.standalone === true ||
     ["standalone", "fullscreen", "minimal-ui"].some((m) => window.matchMedia && matchMedia("(display-mode: " + m + ")").matches);
   if (installata()) return;
