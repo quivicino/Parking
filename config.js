@@ -4,7 +4,7 @@
  */
 window.POSTOLIBERO_CONFIG = {
   // Versione dell'app, mostrata in fondo alla pagina Elenco. Aumentala a ogni aggiornamento.
-  versione: "64",
+  versione: "66",
 
   // Raggio di ricerca iniziale in metri (modificabile anche dall'app)
   raggioMetri: 1000,
@@ -84,7 +84,10 @@ window.POSTOLIBERO_CONFIG = {
       "mantova": { app: ["easypark", "mooneygo", "telepass"], altre: ["APCOA Flow", "ParkingMyCar", "Tap&Park"] }
     }
   },
-  parcheggioAuto: { guidaKmh: 20, guidaSecondi: 45, sostaSecondi: 90, sostaMetri: 40, dedottoOre: 8, dedottoMetri: 2000, liberaKmh: 10, liberaDalPostoMetri: 100, liberaSecondi: 3, liberaMetri: 3000, liberaDopoMinuti: 2, precisioneMax: 20 },
+  // v65 (dal documento su AppMo): saltoKmh, precisioneVelocita e mediaPunti puliscono la velocità GPS;
+  // confermaMetri/confermaSecondi/cammina…: il «libero» alla ripartenza parte solo se dopo la sosta
+  // ci si è allontanati a piedi (oltre 50 m, almeno 60 s a passo d'uomo). Semafori e code non contano.
+  parcheggioAuto: { guidaKmh: 20, guidaSecondi: 45, sostaSecondi: 90, sostaMetri: 40, dedottoOre: 8, dedottoMetri: 2000, liberaKmh: 10, liberaDalPostoMetri: 100, liberaSecondi: 3, liberaMetri: 3000, liberaDopoMinuti: 2, precisioneMax: 20, saltoKmh: 150, precisioneVelocita: 30, mediaPunti: 5, confermaMetri: 50, confermaSecondi: 60, camminaMinKmh: 2.5, camminaMaxKmh: 7 },
   // Ripartenza: a più di liberaDalPostoMetri dall'auto salvata e oltre liberaKmh (per liberaSecondi) il posto diventa libero.
   // liberaDopoMinuti: non per soste più brevi (semaforo, coda); liberaMetri: non se l'auto è più lontana di così.
 

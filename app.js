@@ -1423,6 +1423,119 @@
   // più gli eventi (auto salvata, ripartenza, posto libero inviato, Annulla, app in secondo piano...).
   // È nascosto: si mostra e si attiva toccando 7 volte "Versione …" in fondo alla pagina Elenco
   // (o aprendo l'app con ?registro=1). I dati restano in questo telefono finché non si tocca "Invia".
+  // ---------- Sensori di movimento (v66, solo prova) ----------
+  // Accelerometro e giroscopio del telefono (DeviceMotionEvent), letti solo con l'app aperta e solo
+  // col registro di prova acceso. Per ora NON decidono niente: ogni riga del registro riceve
+  // intensità del movimento, rotazione, passi stimati e uno "stato secondo i sensori", da confrontare
+  // con lo stato calcolato col GPS. Servirà a tarare il rilevamento quando Qui Car leggerà i sensori
+  // anche in background. Sull'iPhone il permesso si chiede con un tocco su «Attiva sensori».
+  const Sensori = (function () {
+    const K_PERMESSO = "postolibero.sensori";
+    const M = window.DeviceMotionEvent;
+    const serveIlPermesso = !!(M && typeof M.requestPermission === "function");
+    let ascolto = false, letture = 0, primaLettura = 0;
+    let campioni = [];          // { t, m: accelerazione senza gravità (m/s²), r: rotazione (°/s) }
+    let passi = [];             // istanti dei passi riconosciuti
+    let filtrata = 0, sopra = false, ultimoPasso = 0, gravita = 9.81;
+
+    function suMoto(e) {
+      const t = Date.now();
+      let m = null;
+      const a = e.acceleration;
+      if (a && a.x != null) m = Math.hypot(a.x, a.y, a.z);
+      else {
+        const g = e.accelerationIncludingGravity;
+        if (g && g.x != null) { const tot = Math.hypot(g.x, g.y, g.z); gravita = gravita * 0.99 + tot * 0.01; m = Math.abs(tot - gravita); }
+      }
+      if (m == null || !isFinite(m)) return;
+      const rr = e.rotationRate;
+      const r = rr && rr.alpha != null ? Math.hypot(rr.alpha, rr.beta || 0, rr.gamma || 0) : null;
+      letture++;
+      if (!primaLettura) primaLettura = t;
+      campioni.push({ t, m, r });
+      // passi: picchi del segnale filtrato sopra 1,2 m/s², distanti tra 0,3 e 1,5 s (camminata: circa 2 al secondo)
+      filtrata = filtrata * 0.75 + m * 0.25;
+      if (!sopra && filtrata > 1.2) {
+        sopra = true;
+        if (t - ultimoPasso >= 300) { passi.push(t); ultimoPasso = t; }
+      } else if (sopra && filtrata < 0.7) sopra = false;
+      if (campioni.length > 1500) pulisci(t);
+    }
+    function pulisci(t) {
+      campioni = campioni.filter((c) => t - c.t <= 10000);
+      passi = passi.filter((p) => t - p <= 10000);
+    }
+    function avvia() {
+      if (ascolto || !M) return;
+      window.addEventListener("devicemotion", suMoto, { passive: true });
+      ascolto = true;
+      mostraStato();
+      setTimeout(mostraStato, 3000);
+    }
+    function ferma() {
+      if (!ascolto) return;
+      window.removeEventListener("devicemotion", suMoto);
+      ascolto = false; campioni = []; passi = [];
+      mostraStato();
+    }
+    function chiedi() {   // dentro un tocco
+      if (!M) { mostraStato(); return; }
+      if (!serveIlPermesso) { segna("1"); avvia(); try { Registro.evento("sensori attivati"); } catch (e) { /* ignora */ } return; }
+      M.requestPermission().then((r) => {
+        segna(r === "granted" ? "1" : "no");
+        if (r === "granted") { avvia(); try { Registro.evento("sensori attivati"); } catch (e) { /* ignora */ } }
+        else mostraStato();
+      }).catch(() => { segna("no"); mostraStato(); });
+    }
+    const segna = (v) => { try { localStorage.setItem(K_PERMESSO, v); } catch (e) { /* ignora */ } };
+    const letto = () => { try { return localStorage.getItem(K_PERMESSO); } catch (e) { return null; } };
+
+    // riassunto degli ultimi 10 secondi (null se i sensori non sono attivi)
+    function dati() {
+      if (!ascolto) return null;
+      const t = Date.now();
+      pulisci(t);
+      if (campioni.length < 20) return { mov: null, rot: null, passi: null, stato: "nessuna lettura" };
+      const mov = Math.sqrt(campioni.reduce((s, c) => s + c.m * c.m, 0) / campioni.length);
+      const conR = campioni.filter((c) => c.r != null);
+      const rot = conR.length ? conR.reduce((s, c) => s + c.r, 0) / conR.length : null;
+      const n = passi.length;
+      // passi regolari: intervalli tra 0,35 e 1,2 s
+      let regolari = 0;
+      for (let i = 1; i < passi.length; i++) { const d = passi[i] - passi[i - 1]; if (d >= 350 && d <= 1200) regolari++; }
+      let st;
+      if (mov < 0.12 && (rot == null || rot < 8)) st = "fermo";
+      else if (regolari >= 7) st = "a piedi";
+      else if (mov < 1.2 && n <= 3) st = "in auto";
+      else st = "movimento";
+      return { mov, rot, passi: n, stato: st };
+    }
+    function mostraStato() {
+      const el = $("sensori-stato");
+      if (!el) return;
+      if (!M) el.textContent = "non disponibili su questo telefono";
+      else if (ascolto) {
+        const sec = primaLettura ? (Date.now() - primaLettura) / 1000 : 0;
+        el.textContent = letture && sec > 1 ? "attivi · " + Math.round(letture / sec) + " letture al secondo" : "attivi · in attesa delle prime letture";
+      }
+      else if (letto() === "no") el.textContent = "permesso negato: tocca Attiva per riprovare";
+      else el.textContent = "spenti";
+      $("sensori-attiva").textContent = ascolto ? "Spegni" : "Attiva";
+    }
+    $("sensori-attiva").addEventListener("click", () => {
+      if (ascolto) { ferma(); segna("spenti"); try { Registro.evento("sensori spenti"); } catch (e) { /* ignora */ } }
+      else chiedi();
+    });
+    // già permessi una volta: si riaccendono da soli (sull'iPhone al primo tocco)
+    function riprendi() {
+      if (letto() !== "1" || ascolto) return;
+      if (!serveIlPermesso) avvia();
+      else document.addEventListener("touchend", () => { if (letto() === "1" && !ascolto) chiedi(); }, { once: true, passive: true });
+    }
+    mostraStato();
+    return { dati, riprendi, ferma };
+  })();
+
   const Registro = (function () {
     const K = "postolibero.registro", K_ON = "postolibero.registro.attivo", MAX = 3000;
     let righe = [];
@@ -1451,11 +1564,13 @@
     // d: { lat, lon, acc, v, fonte, stato, auto, dist }
     function riga(d) {
       const n = (x, k) => (x == null || !isFinite(x)) ? "" : +(+x).toFixed(k);
-      aggiungi([Date.now(), n(d.lat, 6), n(d.lon, 6), n(d.acc, 0), n(d.v, 1), d.fonte || "", d.stato || "", d.auto || "", n(d.dist, 0), d.evento || ""], !!d.evento);
+      const s = Sensori.dati() || {};   // v66: ultimi 10 s dei sensori di movimento (vuoto se spenti)
+      aggiungi([Date.now(), n(d.lat, 6), n(d.lon, 6), n(d.acc, 0), n(d.v, 1), d.fonte || "", d.stato || "", d.auto || "", n(d.dist, 0), d.evento || "",
+        n(s.mov, 2), n(s.rot, 0), s.passi == null ? "" : s.passi, s.stato || ""], !!d.evento);
     }
     function evento(testo, d) { riga(Object.assign({}, d || {}, { evento: testo })); }
-    const INTESTA = "ora;lat;lon;precisione_m;velocita_kmh;fonte_velocita;stato;auto;distanza_auto_m;evento";
-    function csv() { return INTESTA + "\n" + righe.map((r) => [ora(r[0])].concat(r.slice(1)).map((x) => String(x).replace(/;/g, ",")).join(";")).join("\n"); }
+    const INTESTA = "ora;lat;lon;precisione_m;velocita_kmh;fonte_velocita;stato;auto;distanza_auto_m;evento;movimento_ms2;rotazione_gradi_s;passi_10s;stato_sensori";
+    function csv() { return INTESTA + "\n" + righe.map((r) => [ora(r[0])].concat(r.slice(1)).concat(["", "", "", ""].slice(0, Math.max(0, 14 - r.length))).map((x) => String(x).replace(/;/g, ",")).join(";")).join("\n"); }
     function conta() { const el = $("registro-conta"); if (el) el.textContent = righe.length + (righe.length === 1 ? " riga" : " righe"); }
 
     // ---- interfaccia nella pagina Elenco (nascosta finché non la si attiva) ----
@@ -1464,10 +1579,12 @@
       acceso = si;
       try { localStorage.setItem(K_ON, si ? "1" : "0"); } catch (e) { /* ignora */ }
       $("registro-attivo").value = si ? "1" : "0";
-      if (si) evento("registro acceso");
+      if (si) { evento("registro acceso"); Sensori.riprendi(); }
+      else Sensori.ferma();   // v66: i sensori lavorano solo col registro acceso
     }
     mostraSezione(acceso);
     $("registro-attivo").value = acceso ? "1" : "0";
+    if (acceso) Sensori.riprendi();
     conta();
     $("registro-attivo").addEventListener("change", (e) => imposta(e.target.value === "1"));
     let tocchi = 0, timerTocchi = null;
@@ -1493,9 +1610,10 @@
     });
     $("registro-vedi").addEventListener("click", () => {
       const ultime = righe.slice(-80).reverse().map((r) => {
-        const [t, la, lo, acc, v, fonte, st, auto, dist, ev] = r;
+        const [t, la, lo, acc, v, fonte, st, auto, dist, ev, mov, rot, np, sst] = r;
         return ora(t).slice(11) + "  " + (ev ? "▶ " + ev + "  " : "") + (v === "" ? "–" : v + " km/h") + (fonte ? " (" + fonte + ")" : "") +
-          "  " + st + "  · auto: " + (auto || "–") + (dist !== "" ? " a " + dist + " m" : "") + (acc !== "" ? "  ±" + acc + " m" : "");
+          "  " + st + "  · auto: " + (auto || "–") + (dist !== "" ? " a " + dist + " m" : "") + (acc !== "" ? "  ±" + acc + " m" : "") +
+          (sst ? "  · sensori: " + sst + (mov !== "" ? " " + mov + " m/s²" : "") + (np !== "" ? ", " + np + " passi" : "") : "");
       });
       $("registro-testo").textContent = ultime.length ? ultime.join("\n") : "Ancora nessuna riga.";
       $("registro-vista").hidden = false;
@@ -1519,7 +1637,7 @@
   Registro.evento("avvio app (versione " + (cfg.versione || "") + ")");
 
   Auto = (function () {
-    const C = Object.assign({ guidaKmh: 20, guidaSecondi: 45, sostaSecondi: 90, sostaMetri: 40, dedottoOre: 8, dedottoMetri: 2000, liberaKmh: 10, liberaDalPostoMetri: 100, liberaSecondi: 3, liberaMetri: 3000, liberaDopoMinuti: 2, precisioneMax: 20 }, cfg.parcheggioAuto || {});
+    const C = Object.assign({ guidaKmh: 20, guidaSecondi: 45, sostaSecondi: 90, sostaMetri: 40, dedottoOre: 8, dedottoMetri: 2000, liberaKmh: 10, liberaDalPostoMetri: 100, liberaSecondi: 3, liberaMetri: 3000, liberaDopoMinuti: 2, precisioneMax: 20, saltoKmh: 150, precisioneVelocita: 30, mediaPunti: 5, confermaMetri: 50, confermaSecondi: 60, camminaMinKmh: 2.5, camminaMaxKmh: 7 }, cfg.parcheggioAuto || {});
     const K_AUTO = "postolibero.auto.posto", K_GUIDA = "postolibero.auto.guida", K_ATTIVO = "postolibero.auto.attivo";
     const leggi = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
     const scrivi = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignora */ } };
@@ -1536,23 +1654,58 @@
     let marker = null;
 
     function velocitaKmh(p) {
+      // v65: posizioni poco precise (oltre 30 m: palazzi alti, garage) non danno velocità, né del GPS né calcolata
+      if (p.coords.accuracy > C.precisioneVelocita) return null;
       if (p.coords.speed != null && p.coords.speed >= 0) return p.coords.speed * 3.6 <= 200 ? p.coords.speed * 3.6 : null;
       if (!prima) return null;
       const dt = (p.timestamp - prima.t) / 1000;
       if (dt < 2) return null;
-      // posizioni poco precise o salti impossibili (un fix sbagliato del GPS) non contano come velocità
-      if (p.coords.accuracy > 50) return null;
       const v = PL.distanza(prima.lat, prima.lon, p.coords.latitude, p.coords.longitude) / dt * 3.6;
-      return v <= 200 ? v : null;
+      return v <= C.saltoKmh ? v : null;   // salti impossibili tra due punti: un errore del segnale
+    }
+    // v65: velocità "pulita" = mediana delle ultime 5 velocità (degli ultimi 20 s). Rispetto alla media
+    // un singolo salto del GPS non sposta il risultato, quindi niente camminate o ripartenze fantasma.
+    let ultimeV = [];
+    function velocitaPulita(v, t) {
+      if (v == null) return null;
+      ultimeV.push({ v, t });
+      ultimeV = ultimeV.filter((x) => t - x.t <= 20000).slice(-C.mediaPunti);
+      const s = ultimeV.map((x) => x.v).sort((a, b) => a - b);
+      const m = s.length >> 1;
+      return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    }
+    // v65: il parcheggio è "confermato" quando dopo la sosta ci si allontana a piedi. Salvato a mano
+    // o corretto a mano vale come confermato; le auto salvate prima della v65 (senza il campo) anche.
+    const confermato = (p) => !!p && (p.confermato !== false || p.modo === "manuale" || p.modo === "corretto");
+    let ultimoCammino = null, fixPrecedenteT = 0;
+    function controllaConferma(lat, lon, t, v, acc) {
+      const pausa = t - fixPrecedenteT;   // da quanto non arrivava una posizione (app chiusa o in secondo piano)
+      fixPrecedenteT = t;
+      if (!posto || confermato(posto)) { ultimoCammino = null; return; }
+      const dist = PL.distanza(lat, lon, posto.lat, posto.lon);
+      const passo = v != null && v >= C.camminaMinKmh && v <= C.camminaMaxKmh && !(acc > C.precisioneVelocita);
+      if (passo && ultimoCammino != null) posto.cammino = (posto.cammino || 0) + Math.min(10, (t - ultimoCammino) / 1000);
+      if (v != null) ultimoCammino = passo ? t : null;   // una posizione senza velocità non interrompe il tratto a piedi
+      // riaperta l'app lontano dall'auto, a piedi, qualche minuto dopo: il tratto a piedi c'è stato ad app chiusa
+      // (oltre 50 m dall'auto, oppure dopo più di 5 minuti senza posizioni: l'app era chiusa e tu eri altrove)
+      const riaperta = pausa > 60000 && !(v > C.camminaMaxKmh) && t - (posto.dal || posto.t || 0) > 3 * 60000 &&
+        (dist > C.confermaMetri || pausa > 5 * 60000);
+      if (riaperta || (dist > C.confermaMetri && (posto.cammino || 0) >= C.confermaSecondi)) {
+        posto.confermato = true;
+        scrivi(K_AUTO, posto);
+        Registro.evento("parcheggio confermato: ti sei allontanato a piedi (" + Math.round(dist) + " m" + (riaperta ? ", app riaperta" : ", " + Math.round(posto.cammino) + " s a piedi") + ")", datiRegistro());
+      } else if (passo && Math.round(posto.cammino) % 15 === 0) scrivi(K_AUTO, posto);
     }
 
     function posizione(p) {
       const lat = p.coords.latitude, lon = p.coords.longitude, t = p.timestamp || Date.now();
-      const v = velocitaKmh(p);
+      const vGrezza = velocitaKmh(p);
+      const v = velocitaPulita(vGrezza, t);
       ultimoFix = { lat, lon, acc: p.coords.accuracy, v, t: Date.now(),
         fonte: (p.coords.speed != null && p.coords.speed >= 0) ? "gps" : (v != null ? "calcolata" : "") };
       if (v != null) { ultimaV = v; ultimaVT = Date.now(); if (v >= 2 && v < 9) ultimoPasso = Date.now(); }
       if (!controllatoAvvio) { controllatoAvvio = true; deduciAllAvvio(lat, lon, t, v); }
+      controllaConferma(lat, lon, t, v, p.coords.accuracy);
       // Auto salvata (a mano o da sola) e ora si è a più di 100 m dall'auto e oltre i 10 km/h: il posto è stato lasciato
       const lontano = posto && PL.distanza(lat, lon, posto.lat, posto.lon) > C.liberaDalPostoMetri;
       if (posto && t > pausaFino && lontano && v != null && v > C.liberaKmh) {
@@ -1565,7 +1718,8 @@
         if (t - inizioGuida >= C.guidaSecondi * 1000) inGuida = true;
         sosta = null;
         if (inGuida && t - ultimaScrittura > 15000) { scrivi(K_GUIDA, { lat, lon, t }); ultimaScrittura = t; }
-      } else if (v != null && v < 6) {
+      } else if (v != null ? v < 6 : (inGuida && sosta)) {
+        // v65: una posizione senza velocità (poco precisa, per esempio alla riapertura dell'app) non interrompe una sosta già iniziata
         if (!inGuida) inizioGuida = null;
         if (inGuida) {
           // v55: le posizioni poco precise (garage, palazzi: ±20 m e oltre) non spostano il punto della sosta,
@@ -1600,7 +1754,7 @@
       if (!attivo) st += " · salvataggio da solo spento";
       const zonaQui = f && Zone.dentro(f.lat, f.lon);
       if (zonaQui) st += " · zona " + zonaQui;
-      const auto = posto ? "parcheggiata (" + posto.modo + ")" : "nessuna";
+      const auto = posto ? "parcheggiata (" + posto.modo + (confermato(posto) ? ", confermata" : ", da confermare a piedi " + Math.round(posto.cammino || 0) + " s") + ")" : "nessuna";
       const dist = posto && f ? PL.distanza(f.lat, f.lon, posto.lat, posto.lon) : null;
       return f ? { lat: f.lat, lon: f.lon, acc: f.acc, v: f.v, fonte: f.fonte, stato: st, auto, dist } : { stato: st, auto };
     }
@@ -1615,13 +1769,18 @@
       const giaSalvato = posto && posto.t >= g.t;
       const vicino = PL.distanza(g.lat, g.lon, lat, lon) <= C.dedottoMetri;
       const aPiedi = v == null || v < 8;
-      if (recente && !giaSalvato && vicino && aPiedi && !Zone.dentro(g.lat, g.lon)) salva(g.lat, g.lon, "dedotto");
+      if (recente && !giaSalvato && vicino && aPiedi && !Zone.dentro(g.lat, g.lon)) {
+        salva(g.lat, g.lon, "dedotto");
+        // v65: sei già a piedi lontano dal punto: il tratto a piedi c'è stato ad app chiusa
+        if (PL.distanza(g.lat, g.lon, lat, lon) > C.confermaMetri) { posto.confermato = true; scrivi(K_AUTO, posto); }
+      }
     }
 
     function salva(lat, lon, modo, dal) {
       precedente = posto; liberato = null; pausaFino = 0;
       // dal = quando l'auto si è fermata (per il salvataggio da solo è 90 s prima del salvataggio)
       posto = { lat: +lat.toFixed(6), lon: +lon.toFixed(6), t: Date.now(), dal: dal || Date.now(), modo };
+      if (modo === "auto" || modo === "dedotto") { posto.confermato = false; posto.cammino = 0; }   // v65: aspetta il tratto a piedi
       scrivi(K_AUTO, posto);
       Registro.evento("auto salvata (" + modo + ")", datiRegistro());
       disegna();
@@ -1643,6 +1802,12 @@
       if (zona) {   // v57: a Casa o al Lavoro il posto non viene mai segnalato agli altri
         Registro.evento((aMano ? "posto lasciato a mano" : "ripartenza") + " da " + zona + ": auto tolta, nessuna segnalazione", datiRegistro());
         avviso(aMano ? "Auto tolta (a " + zona + " il posto non viene segnalato)" : "Sei ripartito da " + zona + ": auto tolta dalla mappa", true);
+        return;
+      }
+      if (!aMano && !confermato(p)) {
+        // v65: dopo la sosta non ti sei mai allontanato a piedi: era un semaforo, una coda o una sosta in auto
+        Registro.evento("ripartenza: auto tolta senza segnalare (parcheggio non confermato a piedi)", datiRegistro());
+        avviso("Sei ripartito: auto tolta dalla mappa", true);
         return;
       }
       if (!aMano && (daMinuti < C.liberaDopoMinuti || PL.distanza(p.lat, p.lon, lat, lon) > C.liberaMetri)) {

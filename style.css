@@ -896,3 +896,7 @@ body.foglio-aperto .avviso-auto { top: var(--sotto-barra); left: 12px; transform
 .toast { max-width: var(--largo-70); }
 /* tendina dei filtri: la posizione a sinistra la mette app.js; in altezza finisce sopra «Azioni» */
 .filtri-lista { max-height: calc(100vh - 64px - 84px - 18px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+
+/* v66: riga «Sensori di movimento» nel registro di prova */
+.sensori-riga span { line-height: 1.3; }
+.sensori-riga small { font-size: 12.5px; }
