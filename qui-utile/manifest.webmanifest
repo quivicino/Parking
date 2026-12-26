@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Qui Bancomat",
-  "short_name": "Qui Bancomat",
-  "description": "Gli sportelli automatici vicino a te",
+  "name": "Qui Utile",
+  "short_name": "Qui Utile",
+  "description": "Bancomat, bagni pubblici e fontanelle vicino a te",
   "lang": "it",
   "start_url": "./",
   "scope": "./",

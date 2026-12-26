@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <title>Qui Bancomat</title>
-  <meta name="description" content="Gli sportelli automatici vicino a te, sulla mappa e in elenco per distanza">
+  <title>Qui Utile</title>
+  <meta name="description" content="Bancomat, bagni pubblici e fontanelle vicino a te, sulla mappa e in elenco per distanza">
   <meta name="theme-color" content="#000000">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon-64.png" type="image/png">
@@ -13,16 +13,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="leaflet/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=2">
   <link rel="stylesheet" href="qui-tema.css?v=1">
-  <script src="colori-notturni.js?v=2" data-chiave="quibancomat.notturni"></script>
+  <script src="colori-notturni.js?v=2" data-chiave="quiutile.notturni"></script>
 </head>
 <body>
   <div class="app">
     <header class="topbar">
-      <div class="brand" aria-label="Qui Bancomat">
+      <div class="brand" aria-label="Qui Utile">
         <img class="logo" src="icon.svg" alt="" width="50" height="50">
-        <span class="brand-name">Qui Bancomat</span>
+        <span class="brand-name">Qui Utile</span>
       </div>
       <form class="cerca" id="form-cerca" role="search">
         <label for="cerca-indirizzo" class="sr-only">Cerca un indirizzo</label>
@@ -34,10 +34,13 @@
           <span class="filtri-num" id="filtri-num" hidden></span>
         </button>
         <div class="filtri-lista" id="filtri-lista" role="group" aria-label="Filtri" hidden>
-          <p class="filtri-titolo">Mostra solo</p>
-          <label><input type="checkbox" id="f-versamento"><span>Con versamento contanti</span></label>
+          <p class="filtri-titolo">Mostra</p>
+          <label><input type="checkbox" id="c-bancomat" checked><i class="pallino bancomat"></i><span>Bancomat</span></label>
+          <label><input type="checkbox" id="c-bagno" checked><i class="pallino bagno"></i><span>Bagni pubblici</span></label>
+          <label><input type="checkbox" id="c-acqua" checked><i class="pallino acqua"></i><span>Fontanelle</span></label>
+          <p class="filtri-titolo filtri-sezione">Solo se indicato</p>
           <label><input type="checkbox" id="f-rotelle"><span>Accessibili in sedia a rotelle</span></label>
-          <p class="filtri-nota">Con un filtro attivo gli sportelli in cui il dato non è indicato restano nascosti.</p>
+          <label><input type="checkbox" id="f-versamento"><span>Bancomat con versamento contanti</span></label>
         </div>
       </div>
       <label class="raggio">
@@ -52,12 +55,12 @@
     </header>
 
     <main class="corpo">
-      <div id="mappa" class="mappa" role="application" aria-label="Mappa dei bancomat"></div>
+      <div id="mappa" class="mappa" role="application" aria-label="Mappa di bancomat, bagni e fontanelle"></div>
       <div class="fab-col">
         <button class="fab" id="btn-centra" type="button" aria-label="Torna alla mia posizione">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         </button>
-        <button class="fab fab-nero" id="btn-elenco" type="button" aria-label="Apri l'elenco dei bancomat vicini" aria-controls="pannello" aria-expanded="false">
+        <button class="fab fab-nero" id="btn-elenco" type="button" aria-label="Apri l'elenco dei luoghi vicini" aria-controls="pannello" aria-expanded="false">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.6" fill="currentColor"/><circle cx="4.5" cy="12" r="1.6" fill="currentColor"/><circle cx="4.5" cy="18" r="1.6" fill="currentColor"/></svg>
           <span class="badge" id="badge-elenco" hidden></span>
         </button>
@@ -66,13 +69,18 @@
         </button>
       </div>
       <div class="fab-azioni">
-        <button class="pill-azione accento" id="btn-vicino" type="button" disabled>Il più vicino</button>
+        <p id="vicino-titolo">Il più vicino</p>
+        <div class="vicini" role="group" aria-labelledby="vicino-titolo">
+          <button class="pill-azione bancomat" data-vicino="bancomat" type="button">Bancomat</button>
+          <button class="pill-azione bagno" data-vicino="bagno" type="button">Bagno</button>
+          <button class="pill-azione acqua" data-vicino="acqua" type="button">Acqua</button>
+        </div>
       </div>
     </main>
 
-    <section class="pannello" id="pannello" aria-label="Bancomat vicini" hidden>
+    <section class="pannello" id="pannello" aria-label="Luoghi vicini" hidden>
       <header class="pannello-testa">
-        <h2 class="titolo-logo"><img src="logo.svg" alt="" width="42" height="42">Qui Bancomat</h2>
+        <h2 class="titolo-logo"><img src="logo.svg" alt="" width="42" height="42">Qui Utile</h2>
         <button class="chiudi" id="btn-chiudi" type="button" aria-label="Chiudi l'elenco e torna alla mappa">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
         </button>
@@ -86,7 +94,7 @@
           <select id="navigatore"><option value="google">Google Maps</option><option value="apple">Mappe di Apple</option></select></label>
         <label class="riga" for="notturni"><span>COLORI NOTTURNI</span>
           <select id="notturni"><option value="0">No</option><option value="1">Sì</option></select></label>
-        <footer class="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, inseriti da volontari: uno sportello può mancare, essere stato tolto o essere fuori servizio.</footer>
+        <footer class="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, inseriti da volontari: un luogo può mancare, non esserci più o essere fuori servizio.</footer>
         <p class="versione" id="versione"></p>
       </div>
     </section>
@@ -94,9 +102,9 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="leaflet/leaflet.js"></script>
-  <script src="config.js?v=1"></script>
-  <script src="core.js?v=1"></script>
-  <script src="app.js?v=1"></script>
+  <script src="config.js?v=2"></script>
+  <script src="core.js?v=2"></script>
+  <script src="app.js?v=2"></script>
   <script src="bussola.js?v=1"></script>
 </body>
 </html>

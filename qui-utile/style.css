@@ -1,4 +1,4 @@
-/* Qui Bancomat – mappa a tutto schermo, pulsanti tondi a destra, elenco a pagina intera.
+/* Qui Utile – mappa a tutto schermo, pulsanti tondi a destra, elenco a pagina intera.
    Stesso aspetto di Qui Parking; l'aspetto comune sta in qui-tema.css, caricato dopo questo file. */
 :root {
   /* i due colori dell'app: blu Qui → turchese */
@@ -75,9 +75,9 @@ body .topbar { background: linear-gradient(90deg, #000000 0%, #000080 18%, #0000
   background: var(--superficie); color: var(--testo); box-shadow: var(--ombra); border: 1px solid var(--bordo);
 }
 .filtri-titolo { margin: 2px 6px 4px; font: 700 16px/1.2 var(--font-display); }
-.filtri-lista label { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 4px 6px; font: 500 16px/1.2 var(--font-body); }
+.filtri-lista label { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 3px 6px; font: 500 16px/1.2 var(--font-body); }
 .filtri-lista input { width: 22px; height: 22px; accent-color: var(--blu); flex: none; }
-.filtri-nota { margin: 6px; font-size: 13px; color: var(--testo-2); }
+.filtri-sezione { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--bordo); }
 @media (max-width: 560px) {
   .brand-name { display: none; }
   .topbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
@@ -107,13 +107,24 @@ body .topbar { background: linear-gradient(90deg, #000000 0%, #000080 18%, #0000
 .fab.gira svg { animation: gira 1s linear infinite; }
 @keyframes gira { to { transform: rotate(360deg); } }
 .fab-azioni { position: absolute; left: 16px; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); z-index: 900; }
-.fab-azioni .pill-azione.accento { background: linear-gradient(90deg, #0000ff 20%, #00877e 100%); }
-.fab-azioni .pill-azione:disabled { background: rgba(98, 107, 125, .85); }
+.fab-azioni p {
+  display: inline-block; margin: 0 0 7px; padding: 4px 10px; border-radius: 999px;
+  background: rgba(17, 20, 24, .8); color: #fff; font: 600 13px/1 var(--font-body);
+}
+.vicini { display: flex; gap: 8px; }
+.fab-azioni .pill-azione { height: 46px; padding: 0 15px; font-size: 17px; }
+@media (max-width: 350px) { .vicini { gap: 6px; } .fab-azioni .pill-azione { padding: 0 11px; font-size: 15px; } }
+/* un colore per tipo: pulsanti, segnaposto, elenco e filtri */
+.bancomat { --tipo: #0000ff; }
+.bagno { --tipo: #8e24aa; }
+.acqua { --tipo: #0277a8; }
+.fab-azioni .pill-azione, .mk, .icona, .pallino { background: var(--tipo); }
+.pallino { flex: none; width: 14px; height: 14px; border-radius: 4px; }
 
 .mk-box { display: grid; place-items: center; }
 .mk {
   position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px;
-  background: linear-gradient(90deg, #0000ff, #00877e); color: #fff; border: 2px solid #fff;
+  color: #fff; border: 2px solid #fff;
   box-shadow: 0 2px 6px rgba(0, 0, 0, .35); font: 700 19px/1 var(--font-display);
 }
 .mk i {
@@ -121,7 +132,8 @@ body .topbar { background: linear-gradient(90deg, #000000 0%, #000080 18%, #0000
   background: #111418; color: #fff; font: 700 11px/17px var(--font-body); text-align: center;
 }
 .lontano .mk { width: 16px; height: 16px; border-radius: 5px; font-size: 0; }
-.lontano .mk i { display: none; }
+.lontano .mk i, .lontano .mk svg { display: none; }
+.mk.bagno { font-size: 14px; }
 .io-box { position: relative; width: 22px; height: 22px; }
 .io { position: relative; width: 22px; height: 22px; border-radius: 50%; background: #0306ff; border: 3px solid #fff; box-shadow: 0 0 0 8px rgba(3, 6, 255, .18); }
 .io-cono {
@@ -168,7 +180,8 @@ body .topbar { background: linear-gradient(90deg, #000000 0%, #000080 18%, #0000
   display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: start; width: 100%;
   padding: 12px 0; border: 0; border-bottom: 1px solid var(--bordo); background: none; text-align: left;
 }
-.icona { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(90deg, #0000ff, #00877e); color: #fff; font: 700 23px/1 var(--font-display); }
+.icona { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: #fff; font: 700 23px/1 var(--font-display); }
+.icona.bagno { font-size: 18px; }
 .voce-testo { min-width: 0; overflow-wrap: anywhere; }
 .voce b { display: block; font: 700 17px/1.2 var(--font-body); }
 .voce small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.3; color: var(--testo-2); }
@@ -180,9 +193,9 @@ body .topbar { background: linear-gradient(90deg, #000000 0%, #000080 18%, #0000
 .fonti, .versione { margin: 14px 0 0; font-size: 12px; color: var(--testo-2); }
 .fonti a { color: inherit; }
 
-/* ---- Messaggi brevi: a sinistra, sopra «Il più vicino» ---- */
+/* ---- Messaggi brevi: a sinistra, sopra i pulsanti «Il più vicino» ---- */
 .toast {
-  position: fixed; left: 16px; bottom: calc(94px + env(safe-area-inset-bottom, 0px)); z-index: 1400; max-width: var(--largo-70);
+  position: fixed; left: 16px; bottom: calc(118px + env(safe-area-inset-bottom, 0px)); z-index: 1400; max-width: var(--largo-70);
   padding: 10px 14px; border-radius: 12px; background: #172033; color: #fff; font-weight: 500; box-shadow: var(--ombra);
 }
 @media (prefers-reduced-motion: reduce) { .fab.gira svg { animation: none; } }

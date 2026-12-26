@@ -1,6 +1,6 @@
 /*
- * Qui Bancomat – logica pura (nessun accesso a DOM o rete).
- * Funziona sia nel browser (window.QB) sia in Node (module.exports) per i test.
+ * Qui Utile – logica pura (nessun accesso a DOM o rete).
+ * Funziona sia nel browser (window.QU) sia in Node (module.exports) per i test.
  */
 (function (root) {
   "use strict";
@@ -34,8 +34,13 @@
     const a = `(around:${Math.round(raggio)},${lat.toFixed(6)},${lon.toFixed(6)})`;
     return `[out:json][timeout:25];
 (
-  nwr["amenity"="atm"]${a};
+  nwr["amenity"~"^(atm|toilets|drinking_water)$"]${a};
   nwr["atm"="yes"]${a};
+  nwr["toilets"="yes"]["toilets:access"~"^(yes|public|permissive)$"]${a};
+  nwr["toilets"="yes"]["railway"~"^(station|halt)$"]${a};
+  nwr["drinking_water"="yes"]["amenity"="fountain"]${a};
+  nwr["drinking_water"="yes"]["man_made"~"^(water_tap|water_well)$"]${a};
+  nwr["drinking_water"="yes"]["natural"="spring"]${a};
 );
 out tags bb;`;
   }
@@ -64,16 +69,56 @@ out tags bb;`;
     return x ? x.trim() : null;
   };
 
+  function riquadro(el) {
+    if (el.lat != null) return [el.lat, el.lon, el.lat, el.lon];
+    const b = el.bounds;
+    return b ? [b.minlat, b.minlon, b.maxlat, b.maxlon] : null;
+  }
+
+  // Un elemento può valere per più categorie: una stazione può avere sia il bancomat sia il bagno.
   function leggiElemento(el) {
-    const t = el.tags || {};
+    const t = el.tags || {}, bbox = riquadro(el);
+    if (!bbox) return [];
+    const base = { id: el.type + "/" + el.id, bbox, lat: (bbox[0] + bbox[2]) / 2, lon: (bbox[1] + bbox[3]) / 2, quanti: 1 };
+    return [leggiBancomat(t), leggiBagno(t), leggiFontanella(t)].filter(Boolean).map((v) => ({ ...base, ...v }));
+  }
+  const chiuso = (accesso) => /^(private|no)$/.test(accesso || "");
+
+  // Bagni: quelli segnati da soli (amenity=toilets) e quelli dentro un altro luogo (toilets=yes), ma questi
+  // solo se aperti a tutti o in una stazione: gli altri sono di solito riservati ai clienti di bar e negozi.
+  function leggiBagno(t) {
+    const proprio = t.amenity === "toilets";
+    if (!proprio && !(t.toilets === "yes" &&
+      (/^(yes|public|permissive)$/.test(t["toilets:access"] || "") || /^(station|halt)$/.test(t.railway || "")))) return null;
+    const accesso = proprio ? t.access : t["toilets:access"];
+    if (chiuso(accesso)) return null;
+    return {
+      categoria: "bagno", tipo: proprio ? "bagno" : "ospitato", sede: t.name || null,
+      costo: (proprio ? t.fee : t["toilets:fee"]) || null, prezzo: (proprio ? t.charge : t["toilets:charge"]) || null,
+      orari: (proprio ? t.opening_hours : t["toilets:opening_hours"]) || null, orariSede: proprio ? null : t.opening_hours || null,
+      rotelle: t["toilets:wheelchair"] || (proprio && t.wheelchair) || null, rotelleSede: proprio ? null : t.wheelchair || null,
+      fasciatoio: t.changing_table || t.diaper || null, soloClienti: accesso === "customers" ? "yes" : null
+    };
+  }
+
+  // Fontanelle: amenity=drinking_water, più fontane, rubinetti, pozzi e sorgenti segnati come potabili.
+  function leggiFontanella(t) {
+    const propria = t.amenity === "drinking_water";
+    const altra = t.drinking_water === "yes" &&
+      (t.amenity === "fountain" || /^(water_tap|water_well)$/.test(t.man_made || "") || t.natural === "spring");
+    if ((!propria && !altra) || t.drinking_water === "no" || chiuso(t.access)) return null;
+    return {
+      categoria: "acqua", sede: t.name || null,
+      tipo: t.natural === "spring" ? "sorgente" : t.amenity === "fountain" ? "fontana" : t.man_made === "water_well" ? "pozzo" : "fontanella",
+      orari: t.opening_hours || null, bottiglia: t.bottle || null, rotelle: t.wheelchair || null,
+      soloClienti: t.access === "customers" ? "yes" : null
+    };
+  }
+
+  function leggiBancomat(t) {
     const atm = t.amenity === "atm";
     if (!atm && t.atm !== "yes") return null;
-    if (/^(private|no)$/.test(t.access || "")) return null;
-    let bbox;
-    if (el.lat != null) bbox = [el.lat, el.lon, el.lat, el.lon];
-    else if (el.bounds) bbox = [el.bounds.minlat, el.bounds.minlon, el.bounds.maxlat, el.bounds.maxlon];
-    else return null;
-
+    if (chiuso(t.access)) return null;
     let tipo, banca, sede = null;
     if (atm) {
       tipo = "sportello";
@@ -94,8 +139,7 @@ out tags bb;`;
       sede = primo(t.name, t.brand, t.operator);
     }
     return {
-      id: el.type + "/" + el.id, tipo, banca, sede, bbox,
-      lat: (bbox[0] + bbox[2]) / 2, lon: (bbox[1] + bbox[3]) / 2,
+      categoria: "bancomat", tipo, banca, sede,
       via: t["addr:street"] ? t["addr:street"] + (t["addr:housenumber"] ? " " + t["addr:housenumber"] : "") : null,
       // Gli orari e l'accesso di una banca o di un negozio non sono per forza quelli dello sportello:
       // si tengono separati e l'app lo scrive.
@@ -103,13 +147,12 @@ out tags bb;`;
       orariSede: atm ? null : t.opening_hours || null,
       versamento: (atm ? t.cash_in : t["atm:cash_in"] || t.cash_in) || null,
       rotelle: atm ? t.wheelchair || null : null,
-      rotelleSede: atm ? null : t.wheelchair || null,
-      quanti: 1
+      rotelleSede: atm ? null : t.wheelchair || null
     };
   }
 
   // ---------- Doppioni ----------
-  const CAMPI = ["banca", "sede", "via", "orari", "orariSede", "versamento", "rotelle", "rotelleSede"];
+  const CAMPI = ["banca", "sede", "via", "orari", "orariSede", "versamento", "rotelle", "rotelleSede", "costo", "prezzo", "fasciatoio", "bottiglia"];
   function completa(a, b) { for (const c of CAMPI) if (!a[c] && b[c]) a[c] = b[c]; }
 
   /*
@@ -121,7 +164,7 @@ out tags bb;`;
    * - sportello e sede entro 40 m (25 m se la banca di uno dei due non è nota): resta lo sportello,
    *   che ha la posizione precisa, completato con i dati della sede.
    */
-  function unisci(voci) {
+  function unisciBancomat(voci) {
     const k = (v) => chiaveBanca(v.banca);
     const sportelli = [], sedi = [];
     for (const v of voci.filter((x) => x.tipo === "sportello")) {
@@ -155,6 +198,32 @@ out tags bb;`;
     return sportelli.concat(rimaste);
   }
 
+  /*
+   * Bagni: uomini e donne segnati a parte, o punto + edificio, entro 15 m diventano una voce; un bagno dentro
+   * la stazione (o entro 40 m) sostituisce la voce della stazione. Fontanelle: una voce entro 5 m.
+   */
+  function unisciVicini(voci, metri) {
+    const out = [];
+    for (const v of voci) {
+      const g = out.find((x) => distanzaRiquadri(x.bbox, v.bbox) <= metri);
+      if (g) completa(g, v); else out.push({ ...v });
+    }
+    return out;
+  }
+  function unisciBagni(voci) {
+    const bagni = unisciVicini(voci.filter((v) => v.tipo === "bagno"), 15);
+    const ospitati = unisciVicini(voci.filter((v) => v.tipo === "ospitato"), 15).filter((o) => {
+      const suoi = bagni.filter((b) => distanzaRiquadri(b.bbox, o.bbox) <= 40);
+      suoi.forEach((b) => completa(b, o));
+      return !suoi.length;
+    });
+    return bagni.concat(ospitati);
+  }
+  function unisci(voci) {
+    const di = (c) => voci.filter((v) => v.categoria === c);
+    return [...unisciBancomat(di("bancomat")), ...unisciBagni(di("bagno")), ...unisciVicini(di("acqua"), 5)];
+  }
+
   function analizza(json, lat, lon, raggio) {
     const visti = new Set(), voci = [];
     // I doppioni si cercano un po' oltre il cerchio, altrimenti sul bordo cambierebbero
@@ -162,8 +231,7 @@ out tags bb;`;
       const id = el.type + "/" + el.id;
       if (visti.has(id)) continue;
       visti.add(id);
-      const v = leggiElemento(el);
-      if (v && distanza(lat, lon, v.lat, v.lon) <= raggio + 150) voci.push(v);
+      for (const v of leggiElemento(el)) if (distanza(lat, lon, v.lat, v.lon) <= raggio + 150) voci.push(v);
     }
     return unisci(voci)
       .map((v) => ({ ...v, distanza: distanza(lat, lon, v.lat, v.lon) }))
@@ -179,25 +247,36 @@ out tags bb;`;
       .replace(/\b(off|closed)\b/g, "chiuso").replace(/\bopen\b/g, "aperto")
       .replace(/\s*;\s*/g, "; ").replace(/,(?=\S)/g, ", ");
   }
-  const SI_NO = { yes: "sì", no: "no" };
   const ROTELLE = { yes: "sì", designated: "sì", limited: "parziale", no: "no" };
-  const VERSAMENTO = { ...SI_NO, customers: "solo clienti della banca" };
+  const VERSAMENTO = { yes: "sì", no: "no", customers: "solo clienti della banca" };
   const ETICHETTA = { sportello: "Sportello automatico", banca: "Sportello in banca", posta: "Sportello in ufficio postale",
     negozio: "Sportello in negozio", altro: "Sportello all'interno" };
 
-  // I quattro dettagli, sempre presenti: se il dato manca c'è scritto «non indicato».
+  const ETICHETTA_ACQUA = { fontanella: "Acqua potabile", fontana: "Fontana con acqua potabile", pozzo: "Pozzo con acqua potabile", sorgente: "Sorgente con acqua potabile" };
+  const PRESENTE = { yes: "sì", no: "no", limited: "parziale" };
+
+  // I dettagli di ogni categoria, [nome, valore], sempre tutti: se il dato manca c'è scritto «non indicato».
   function dettagli(v) {
-    const sede = v.tipo === "negozio" || v.tipo === "altro" ? "del locale" : "della sede";
-    return {
-      banca: v.banca || NON_INDICATO,
-      orari: v.orari ? testoOrari(v.orari)
-        : v.orariSede ? testoOrari(v.orariSede) + ` (orari ${sede})` : NON_INDICATO,
-      versamento: VERSAMENTO[v.versamento] || NON_INDICATO,
-      rotelle: ROTELLE[v.rotelle] || (ROTELLE[v.rotelleSede] ? ROTELLE[v.rotelleSede] + ` (accesso ${sede})` : NON_INDICATO)
-    };
+    const sede = /^(negozio|altro|ospitato)$/.test(v.tipo) ? "del luogo" : "della sede";
+    const orari = ["Orari", v.orari ? testoOrari(v.orari) : v.orariSede ? testoOrari(v.orariSede) + ` (orari ${sede})` : NON_INDICATO];
+    const rotelle = ["Sedia a rotelle", ROTELLE[v.rotelle] || (ROTELLE[v.rotelleSede] ? ROTELLE[v.rotelleSede] + ` (accesso ${sede})` : NON_INDICATO)];
+    if (v.categoria === "bagno") {
+      const costo = v.prezzo && v.costo !== "no" ? `a pagamento (${v.prezzo})`
+        : v.costo === "no" ? "gratuito" : v.costo ? "a pagamento" : NON_INDICATO;
+      return [["Costo", costo], orari, rotelle, ["Fasciatoio", PRESENTE[v.fasciatoio] || NON_INDICATO]];
+    }
+    if (v.categoria === "acqua") return [orari, ["Adatta a riempire bottiglie", PRESENTE[v.bottiglia] || NON_INDICATO], rotelle];
+    return [["Banca", v.banca || NON_INDICATO], orari, ["Versamento contanti", VERSAMENTO[v.versamento] || NON_INDICATO], rotelle];
   }
-  const titolo = (v) => v.banca || v.sede || "Bancomat";
+  function titolo(v) {
+    if (v.categoria === "bagno") return v.tipo === "bagno" ? v.sede || "Bagno pubblico" : "Bagno";
+    if (v.categoria === "acqua") return v.sede || (v.tipo === "fontanella" ? "Fontanella" : v.tipo[0].toUpperCase() + v.tipo.slice(1));
+    return v.banca || v.sede || "Bancomat";
+  }
   function sottotitolo(v) {
+    const clienti = v.soloClienti ? " · solo clienti" : "";
+    if (v.categoria === "bagno") return (v.tipo === "bagno" ? "Bagno pubblico" : "Presso " + (v.sede || "un luogo aperto al pubblico")) + clienti;
+    if (v.categoria === "acqua") return ETICHETTA_ACQUA[v.tipo] + clienti;
     const t = v.quanti > 1 ? v.quanti + " sportelli vicini" : ETICHETTA[v.tipo];
     const dove = v.sede && v.sede !== titolo(v) ? v.sede : v.via;
     return dove ? t + " · " + dove : t;
@@ -208,5 +287,5 @@ out tags bb;`;
   const API = { distanza, formattaDistanza, minutiAPiedi, queryOverpass, chiaveBanca, leggiElemento, unisci, analizza,
     testoOrari, dettagli, titolo, sottotitolo, accessibile, versa, NON_INDICATO };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
-  else root.QB = API;
+  else root.QU = API;
 })(typeof window !== "undefined" ? window : globalThis);

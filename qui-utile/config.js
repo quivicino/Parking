@@ -1,9 +1,9 @@
 /*
- * Qui Bancomat – configurazione
+ * Qui Utile – configurazione
  */
-window.QB_CONFIG = {
+window.QU_CONFIG = {
   // Versione mostrata in fondo alla pagina Elenco. Aumentala a ogni aggiornamento (e cambia CACHE in sw.js).
-  versione: "0.1 (bozza)",
+  versione: "0.2 (bozza)",
 
   // Raggio di ricerca iniziale in metri
   raggioMetri: 1000,
@@ -15,7 +15,7 @@ window.QB_CONFIG = {
   // (latitudine sud, longitudine ovest, latitudine nord, longitudine est)
   zonaIniziale: [44.67, 8.49, 46.64, 11.43],
 
-  // Sportelli salvati nel sito una volta alla settimana (aggiorna_bancomat.py), un file per regione.
+  // Dati salvati nel sito una volta alla settimana (aggiorna_dati.py), un file per regione.
   // Fuori da queste zone, o se il file manca, l'app interroga OpenStreetMap in diretta.
   regioni: [
     { nome: "Lombardia", file: "dati/lombardia.json", bbox: [44.67, 8.49, 46.64, 11.43] }

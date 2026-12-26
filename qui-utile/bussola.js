@@ -1,5 +1,5 @@
 /*
- * Qui Bancomat – cono azzurro dell'orientamento sul pallino della posizione, come in Google Maps.
+ * Qui Utile – cono azzurro dell'orientamento sul pallino della posizione, come in Google Maps.
  * Punta dove è rivolto il telefono (bussola). Android: evento deviceorientationabsolute, senza permessi.
  * iPhone: serve il permesso «Movimento e orientamento», chiesto al tocco del pulsante della posizione
  * (e poi al primo tocco, se già concesso una volta). Senza bussola, in movimento segue la direzione del GPS
@@ -7,7 +7,7 @@
  */
 (function () {
   "use strict";
-  const PREF = "quibancomat.bussola";
+  const PREF = "quiutile.bussola";
   let bussola = null, bussolaT = 0, rottaGps = null, rottaT = 0, frame = 0;
 
   function angoloSchermo() {

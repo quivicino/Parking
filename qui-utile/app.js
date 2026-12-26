@@ -1,12 +1,12 @@
 /*
- * Qui Bancomat – interfaccia: mappa, posizione, caricamento dati, elenco.
+ * Qui Utile – interfaccia: mappa, posizione, caricamento dati, elenco.
  */
 (function () {
   "use strict";
-  const cfg = window.QB_CONFIG;
+  const cfg = window.QU_CONFIG;
   const $ = (id) => document.getElementById(id);
-  const leggiPref = (k, d) => { try { return localStorage.getItem("quibancomat." + k) || d; } catch (e) { return d; } };
-  const salvaPref = (k, v) => { try { localStorage.setItem("quibancomat." + k, v); } catch (e) { /* ignora */ } };
+  const leggiPref = (k, d) => { try { return localStorage.getItem("quiutile." + k) || d; } catch (e) { return d; } };
+  const salvaPref = (k, v) => { try { localStorage.setItem("quiutile." + k, v); } catch (e) { /* ignora */ } };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   const stato = { gps: null, centro: null, raggio: cfg.raggioMetri, voci: [], seguiGps: true, caricato: false };
@@ -75,7 +75,7 @@
     }
   }
 
-  // 1. Sportelli salvati nel sito (Lombardia)
+  // 1. Dati salvati nel sito (Lombardia)
   const fileRegione = new Map();
   async function dalSito(lat, lon) {
     const reg = cfg.regioni.find(({ bbox: [s, w, n, e] }) => lat >= s && lat <= n && lon >= w && lon <= e);
@@ -95,7 +95,7 @@
   function daOverpass(lat, lon, raggio) {
     const ultimo = leggiPref("overpass", "");
     const lista = cfg.overpass.slice().sort((a, b) => (b === ultimo) - (a === ultimo));
-    const corpo = "data=" + encodeURIComponent(QB.queryOverpass(lat, lon, raggio));
+    const corpo = "data=" + encodeURIComponent(QU.queryOverpass(lat, lon, raggio));
     const fine = new AbortController();
     return new Promise((ok, ko) => {
       let prossimo = 0, inCorso = 0, timer, finito = false;
@@ -130,13 +130,13 @@
   // 3. Copia sul telefono delle ultime zone viste, per quando manca la rete
   function leggiRiserva() { try { return JSON.parse(leggiPref("riserva", "[]")); } catch (e) { return []; } }
   function salvaRiserva(lat, lon, raggio, json) {
-    const lista = leggiRiserva().filter((x) => QB.distanza(x.lat, x.lon, lat, lon) > 300 || x.raggio > raggio).slice(0, 7);
+    const lista = leggiRiserva().filter((x) => QU.distanza(x.lat, x.lon, lat, lon) > 300 || x.raggio > raggio).slice(0, 7);
     lista.unshift({ lat, lon, raggio, t: Date.now(), elements: json.elements });
     salvaPref("riserva", JSON.stringify(lista));
   }
   function daRiserva(lat, lon, raggio) {
     // solo una zona salvata che copre almeno metà della ricerca
-    const z = leggiRiserva().find((x) => QB.distanza(x.lat, x.lon, lat, lon) < x.raggio - raggio / 2);
+    const z = leggiRiserva().find((x) => QU.distanza(x.lat, x.lon, lat, lon) < x.raggio - raggio / 2);
     return z ? { json: { elements: z.elements }, data: z.t } : null;
   }
 
@@ -163,16 +163,16 @@
     const mio = ++giro;   // se parte una ricerca nuova, quella vecchia non aggiorna più la schermata
     const { lat, lon, daGps } = stato.centro, raggio = stato.raggio;
     $("btn-aggiorna").classList.add("gira");
-    messaggio("Cerco i bancomat entro " + QB.formattaDistanza(raggio) + "…");
+    messaggio("Cerco entro " + QU.formattaDistanza(raggio) + "…");
     disegnaRaggio();
     try {
       const { json, nota, avviso } = await scarica(lat, lon, raggio);
       if (mio !== giro) return;
-      stato.voci = QB.analizza(json, lat, lon, raggio);
+      stato.voci = QU.analizza(json, lat, lon, raggio);
       stato.caricato = true;
       render();
-      messaggio(`Entro ${QB.formattaDistanza(raggio)} ${daGps ? "dalla tua posizione" : "dal punto cercato"} · ${nota}`, avviso);
-      if (!stato.voci.length) toast("Nessun bancomat entro " + QB.formattaDistanza(raggio) + ". Prova ad allargare il raggio.");
+      messaggio(`Entro ${QU.formattaDistanza(raggio)} ${daGps ? "dalla tua posizione" : "dal punto cercato"} · ${nota}`, avviso);
+      if (!stato.voci.length) toast("Non risulta niente entro " + QU.formattaDistanza(raggio) + ". Prova ad allargare il raggio.");
     } catch (e) {
       if (mio !== giro) return;
       stato.voci = [];
@@ -185,8 +185,13 @@
   }
 
   // ---------- Schermata ----------
-  const visibili = () => stato.voci.filter((v) =>
-    (!$("f-versamento").checked || QB.versa(v)) && (!$("f-rotelle").checked || QB.accessibile(v)));
+  const CATEGORIE = {
+    bancomat: { nome: "Bancomat", nessuno: "Nessun bancomat", segno: "€" },
+    bagno: { nome: "Bagno", nessuno: "Nessun bagno", segno: "WC" },
+    acqua: { nome: "Fontanella", nessuno: "Nessuna fontanella", segno: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2.5S5 10.6 5 15a7 7 0 0 0 14 0c0-4.4-7-12.5-7-12.5Z" fill="currentColor"/></svg>' }
+  };
+  const visibili = () => stato.voci.filter((v) => $("c-" + v.categoria).checked &&
+    (v.categoria !== "bancomat" || !$("f-versamento").checked || QU.versa(v)) && (!$("f-rotelle").checked || QU.accessibile(v)));
 
   function linkNavigatore(v) {
     const dove = v.lat.toFixed(6) + "," + v.lon.toFixed(6);
@@ -194,17 +199,13 @@
       ? `https://maps.apple.com/?daddr=${dove}&dirflg=w`
       : `https://www.google.com/maps/dir/?api=1&destination=${dove}&travelmode=walking`;
   }
-  const valore = (t) => t === QB.NON_INDICATO ? `<span class="manca">${t}</span>` : esc(t);
+  const valore = (t) => t === QU.NON_INDICATO ? `<span class="manca">${t}</span>` : esc(t);
 
   function riquadro(v) {
-    const d = QB.dettagli(v);
-    return `<div class="pop"><h3>${esc(QB.titolo(v))}</h3>
-      <p>${esc(QB.sottotitolo(v))}</p>
-      <dl><dt>Banca</dt><dd>${valore(d.banca)}</dd>
-      <dt>Orari</dt><dd>${valore(d.orari)}</dd>
-      <dt>Versamento contanti</dt><dd>${valore(d.versamento)}</dd>
-      <dt>Sedia a rotelle</dt><dd>${valore(d.rotelle)}</dd></dl>
-      <p>${QB.formattaDistanza(v.distanza)} · ${QB.minutiAPiedi(v.distanza)} min a piedi</p>
+    return `<div class="pop"><h3>${esc(QU.titolo(v))}</h3>
+      ${QU.sottotitolo(v) === QU.titolo(v) ? "" : `<p>${esc(QU.sottotitolo(v))}</p>`}
+      <dl>${QU.dettagli(v).map(([nome, t]) => `<dt>${nome}</dt><dd>${valore(t)}</dd>`).join("")}</dl>
+      <p>${QU.formattaDistanza(v.distanza)} · ${QU.minutiAPiedi(v.distanza)} min a piedi</p>
       <a class="pop-vai" href="${esc(linkNavigatore(v))}" target="_blank" rel="noopener">Portami qui</a>
       <p class="fonte"><a href="https://www.openstreetmap.org/${esc(v.id)}" target="_blank" rel="noopener">Vedi su OpenStreetMap</a></p></div>`;
   }
@@ -234,11 +235,10 @@
     if (aperto) aperto.close();
     for (const v of voci) {
       L.marker([v.lat, v.lon], {
-        icon: L.divIcon({ className: "mk-box", html: `<div class="mk">€${v.quanti > 1 ? `<i>${v.quanti}</i>` : ""}</div>`, iconSize: [32, 32] }),
-        title: QB.titolo(v), alt: "Bancomat " + QB.titolo(v)
+        icon: L.divIcon({ className: "mk-box", html: `<div class="mk ${v.categoria}">${CATEGORIE[v.categoria].segno}${v.quanti > 1 ? `<i>${v.quanti}</i>` : ""}</div>`, iconSize: [32, 32] }),
+        title: QU.titolo(v), alt: CATEGORIE[v.categoria].nome + ": " + QU.titolo(v)
       }).on("click", () => apriRiquadro(v)).addTo(livelli.voci);
     }
-    $("btn-vicino").disabled = !voci.length;
     $("badge-elenco").hidden = !voci.length;
     $("badge-elenco").textContent = voci.length;
 
@@ -247,22 +247,19 @@
     if (!voci.length) {
       const li = document.createElement("li");
       li.className = "vuoto";
-      li.textContent = stato.voci.length ? "Nessuno sportello con i filtri scelti: spesso il dato non è indicato. Togli un filtro o allarga il raggio."
-        : stato.caricato ? "Nessun bancomat segnato qui. Prova ad allargare il raggio." : "Ancora nessun dato da mostrare.";
+      li.textContent = stato.voci.length ? "Niente con i filtri scelti: spesso il dato non è indicato. Togli un filtro o allarga il raggio."
+        : stato.caricato ? "Qui non è segnato niente. Prova ad allargare il raggio." : "Ancora nessun dato da mostrare.";
       ol.append(li);
       return;
     }
     for (const v of voci) {
-      const d = QB.dettagli(v);
       const li = document.createElement("li");
       li.innerHTML = `<button type="button" class="voce">
-        <span class="icona">€</span>
-        <span class="voce-testo"><b>${esc(QB.titolo(v))}</b><small>${esc(QB.sottotitolo(v))}</small>
-          ${v.banca ? "" : `<small>Banca: ${valore(d.banca)}</small>`}
-          <small>Orari: ${valore(d.orari)}</small>
-          <small>Versamento contanti: ${valore(d.versamento)}</small>
-          <small>Sedia a rotelle: ${valore(d.rotelle)}</small></span>
-        <span class="voce-dist"><b>${QB.formattaDistanza(v.distanza)}</b><small>${QB.minutiAPiedi(v.distanza)} min</small></span></button>`;
+        <span class="icona ${v.categoria}">${CATEGORIE[v.categoria].segno}</span>
+        <span class="voce-testo"><b>${esc(QU.titolo(v))}</b>${QU.sottotitolo(v) === QU.titolo(v) ? "" : `<small>${esc(QU.sottotitolo(v))}</small>`}
+          ${QU.dettagli(v).filter(([nome, t]) => nome !== "Banca" || t === QU.NON_INDICATO)
+            .map(([nome, t]) => `<small>${nome}: ${valore(t)}</small>`).join("")}</span>
+        <span class="voce-dist"><b>${QU.formattaDistanza(v.distanza)}</b><small>${QU.minutiAPiedi(v.distanza)} min</small></span></button>`;
       li.firstChild.addEventListener("click", () => { chiudiElenco(); mostra(v); });
       ol.append(li);
     }
@@ -273,7 +270,16 @@
     mappa.setView([v.lat, v.lon], Math.max(mappa.getZoom(), 17), { animate: false });
     apriRiquadro(v);
   }
-  $("btn-vicino").addEventListener("click", () => { const [v] = visibili(); if (v) mostra(v); });
+  // I tre pulsanti in basso: il più vicino di ogni tipo
+  for (const b of document.querySelectorAll("[data-vicino]")) {
+    b.addEventListener("click", () => {
+      const c = CATEGORIE[b.dataset.vicino];
+      if (!stato.caricato) { toast(stato.centro ? "I dati non sono ancora arrivati." : "Serve la tua posizione, oppure cerca un indirizzo."); return; }
+      const v = visibili().find((x) => x.categoria === b.dataset.vicino);
+      if (v) mostra(v);
+      else toast(c.nessuno + " entro " + QU.formattaDistanza(stato.raggio) + ($("filtri-num").hidden ? ". Prova ad allargare il raggio." : " con i filtri scelti."));
+    });
+  }
 
   // ---------- Riquadri mai sopra i pulsanti (come Qui Parking) ----------
   // Quando un riquadro si apre, o finisce sotto un pulsante, la mappa si sposta e lo lascia nella zona libera.
@@ -316,7 +322,7 @@
   // ---------- Posizione ----------
   function impostaCentro(lat, lon, daGps) {
     const p = stato.centro;
-    const cambiato = !p || p.daGps !== daGps || QB.distanza(p.lat, p.lon, lat, lon) > cfg.ricaricaDopoMetri;
+    const cambiato = !p || p.daGps !== daGps || QU.distanza(p.lat, p.lon, lat, lon) > cfg.ricaricaDopoMetri;
     if (!cambiato) return;
     stato.centro = { lat, lon, daGps };
     inquadra();
@@ -391,14 +397,22 @@
   }
   $("btn-filtri").addEventListener("click", () => apriFiltri($("filtri-lista").hidden));
   document.addEventListener("pointerdown", (e) => { if (!$("filtri-menu").contains(e.target)) apriFiltri(false); });
-  for (const id of ["f-versamento", "f-rotelle"]) {
-    $(id).addEventListener("change", () => {
-      const n = document.querySelectorAll("#filtri-lista input:checked").length;
-      $("filtri-num").hidden = !n;
-      $("filtri-num").textContent = n;
+  // Il numerino conta le scelte cambiate rispetto a quelle iniziali (tre tipi mostrati, nessun filtro)
+  const scelte = [...document.querySelectorAll("#filtri-lista input")];
+  function contaFiltri() {
+    const n = scelte.filter((x) => x.checked !== x.defaultChecked).length;
+    $("filtri-num").hidden = !n;
+    $("filtri-num").textContent = n;
+  }
+  for (const x of scelte) {
+    if (x.id.startsWith("c-")) x.checked = leggiPref(x.id, "1") === "1";
+    x.addEventListener("change", () => {
+      if (x.id.startsWith("c-")) salvaPref(x.id, x.checked ? "1" : "0");
+      contaFiltri();
       render();
     });
   }
+  contaFiltri();
   function apriElenco() {
     $("pannello").hidden = false;
     $("btn-elenco").setAttribute("aria-expanded", "true");
@@ -418,7 +432,7 @@
   });
   $("navigatore").value = leggiPref("navigatore", "google");
   $("navigatore").addEventListener("change", (e) => salvaPref("navigatore", e.target.value));
-  $("versione").textContent = "Qui Bancomat · versione " + cfg.versione;
+  $("versione").textContent = "Qui Utile · versione " + cfg.versione;
 
   aggiornaZoom();
   render();

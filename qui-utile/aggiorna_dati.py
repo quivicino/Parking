@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Qui Bancomat – scarica da OpenStreetMap tutti gli sportelli automatici di una regione e li salva in
+Qui Utile – scarica da OpenStreetMap bancomat, bagni pubblici e fontanelle di una regione e li salva in
 dati/<regione>.json, che l'app legge direttamente dal sito. Lo esegue GitHub ogni settimana
 (.github/workflows/pubblica.yml). Il file non sta nel repository: finisce solo nel sito pubblicato.
 
@@ -22,7 +22,7 @@ REGIONI = {
     "lombardia": (44.67, 8.49, 46.64, 11.43),
 }
 MARGINE = 0.08      # gradi (6-9 km) oltre il riquadro: copre il raggio più grande dell'app (5 km) anche sul bordo
-MINIMO = 500        # con meno elementi la risposta è di sicuro incompleta
+MINIMO = 2000       # con meno elementi la risposta è di sicuro incompleta
 
 SERVER = [
     "https://overpass.private.coffee/api/interpreter",
@@ -30,7 +30,7 @@ SERVER = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 ]
-USER_AGENT = "Qui-Bancomat/0.1"
+USER_AGENT = "Qui-Utile/0.1"
 SITO = os.environ.get("SITO", "").rstrip("/")
 
 # Solo i dati che l'app usa
@@ -38,13 +38,27 @@ TAG_UTILI = {
     "amenity", "shop", "atm", "name", "brand", "operator", "access", "opening_hours", "opening_hours:atm",
     "cash_in", "atm:cash_in", "wheelchair", "addr:street", "addr:housenumber",
     "atm:operator", "operator:atm", "atm:brand",
+    "toilets", "toilets:access", "toilets:fee", "toilets:charge", "toilets:opening_hours", "toilets:wheelchair",
+    "fee", "charge", "changing_table", "diaper", "railway",
+    "drinking_water", "man_made", "natural", "bottle",
 }
 
 
 def scarica(bbox):
     s, w, n, e = bbox
     a = f"({s - MARGINE:.4f},{w - MARGINE:.4f},{n + MARGINE:.4f},{e + MARGINE:.4f})"
-    q = f'[out:json][timeout:300];(nwr["amenity"="atm"]{a};nwr["atm"="yes"]{a};);out tags bb;'
+    # Stessi filtri di queryOverpass in core.js
+    q = f"""[out:json][timeout:300];
+(
+  nwr["amenity"~"^(atm|toilets|drinking_water)$"]{a};
+  nwr["atm"="yes"]{a};
+  nwr["toilets"="yes"]["toilets:access"~"^(yes|public|permissive)$"]{a};
+  nwr["toilets"="yes"]["railway"~"^(station|halt)$"]{a};
+  nwr["drinking_water"="yes"]["amenity"="fountain"]{a};
+  nwr["drinking_water"="yes"]["man_made"~"^(water_tap|water_well)$"]{a};
+  nwr["drinking_water"="yes"]["natural"="spring"]{a};
+);
+out tags bb;"""
     dati = urllib.parse.urlencode({"data": q}).encode()
     for tentativo in range(3):
         if tentativo:
