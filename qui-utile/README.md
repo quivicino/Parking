@@ -5,7 +5,7 @@ sulla mappa e in elenco per distanza. Prima zona: la Lombardia. Base di partenza
 
 ## Dati
 
-OpenStreetMap. Le stesse ricerche stanno in `core.js` (`queryOverpass`) e in `aggiorna_dati.py`: vanno cambiate insieme.
+OpenStreetMap. Le stesse ricerche stanno in `core.js` (`queryOverpass`), `aggiorna_dati.py` e `osm_utile.py`: vanno cambiate insieme.
 
 | Tipo | Cosa si cerca | Dettagli |
 |---|---|---|
@@ -16,7 +16,9 @@ OpenStreetMap. Le stesse ricerche stanno in `core.js` (`queryOverpass`) e in `ag
 Se un dato manca c'è scritto «non indicato». Se si conoscono solo gli orari o l'accesso della banca (o del luogo che ospita),
 sono mostrati con la nota «della sede» o «del luogo».
 
-- **Lombardia**: ogni lunedì GitHub scarica i dati (`aggiorna_dati.py`) e li mette nel sito in `dati/lombardia.json`.
+- **Lombardia**: i dati stanno nel sito, in `dati/lombardia.json`. `osm_utile.py --carica`, sul computer di paolo accanto a
+  `osm_italia.py`, li estrae dal PBF Italia e li mette nella release `dati-osm`; a ogni pubblicazione, e comunque ogni lunedì,
+  `aggiorna_dati.py` ne ricava il file della regione. Se la copia manca o è vecchia si usa Overpass.
 - **Altrove**, o se il file manca: l'app interroga OpenStreetMap in diretta.
 
 ### Doppioni
@@ -37,4 +39,4 @@ Le regole stanno in `core.js`, funzioni `unisci…`:
 
 ## Pubblicazione
 
-In un repository suo, Settings → Pages → Source = **GitHub Actions**. A ogni modifica su `main` il sito si ripubblica.
+Settings → Pages → Source = **GitHub Actions**. A ogni modifica su `main` il sito si ripubblica.

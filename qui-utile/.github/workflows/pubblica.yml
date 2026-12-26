@@ -28,6 +28,7 @@ jobs:
       - name: Prepara i dati della Lombardia
         timeout-minutes: 60
         env:
+          COPIA_PC: https://github.com/${{ github.repository }}/releases/download/dati-osm/utile.json.gz
           SITO: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
           SOLO_RICOPIA: ${{ github.event_name == 'push' && '1' || '' }}
         run: python3 aggiorna_dati.py

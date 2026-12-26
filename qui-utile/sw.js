@@ -1,6 +1,6 @@
 // Qui Utile – service worker: rende l'app installabile e apribile senza rete.
 // Cambia il nome della cache a ogni aggiornamento: così il telefono capisce che c'è una versione nuova.
-const CACHE = "quiutile-2";
+const CACHE = "quiutile-3";
 const FILE = ["./", "index.html", "style.css", "qui-tema.css", "colori-notturni.js", "config.js", "core.js", "app.js", "bussola.js",
   "leaflet/leaflet.js", "leaflet/leaflet.css", "icon.svg", "logo.svg", "favicon-64.png", "apple-touch-icon.png",
   "icon-192.png", "icon-512.png", "icon-maskable-512.png", "manifest.webmanifest"];

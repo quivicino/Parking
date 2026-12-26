@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
 """
-Qui Utile – scarica da OpenStreetMap bancomat, bagni pubblici e fontanelle di una regione e li salva in
+Qui Utile – prepara bancomat, bagni pubblici e fontanelle di una regione e li salva in
 dati/<regione>.json, che l'app legge direttamente dal sito. Lo esegue GitHub ogni settimana
 (.github/workflows/pubblica.yml). Il file non sta nel repository: finisce solo nel sito pubblicato.
 
 Per aggiungere una regione: una riga in REGIONI qui sotto e una in config.js (regioni), con lo stesso riquadro.
 
+I dati si prendono, in ordine:
+  1. dalla copia del computer di paolo (utile.json.gz nella release dati-osm, fatta da osm_utile.py), se ha
+     dati di al massimo 5 giorni;
+  2. da OpenStreetMap (Overpass);
+  3. dal sito già pubblicato.
+
 Variabili d'ambiente:
+  COPIA_PC      indirizzo della copia del computer
   SITO          indirizzo del sito pubblicato, da cui si ricopia il file se non si riesce a scaricarlo
   SOLO_RICOPIA  se vale 1 (pubblicazione dopo una modifica) si prova prima a ricopiare il file già pubblicato
 """
+import gzip
 import json
 import os
 import time
@@ -22,6 +30,7 @@ REGIONI = {
     "lombardia": (44.67, 8.49, 46.64, 11.43),
 }
 MARGINE = 0.08      # gradi (6-9 km) oltre il riquadro: copre il raggio più grande dell'app (5 km) anche sul bordo
+GIORNI_COPIA = 5    # Geofabrik è già indietro di uno o due giorni quando la copia viene fatta
 MINIMO = 2000       # con meno elementi la risposta è di sicuro incompleta
 
 SERVER = [
@@ -31,6 +40,7 @@ SERVER = [
     "https://overpass.kumi.systems/api/interpreter",
 ]
 USER_AGENT = "Qui-Utile/0.1"
+COPIA_PC = os.environ.get("COPIA_PC", "")
 SITO = os.environ.get("SITO", "").rstrip("/")
 
 # Solo i dati che l'app usa
@@ -94,6 +104,34 @@ def nuovo(nome, bbox):
     return {"aggiornato": base, "elements": [snellisci(el) for el in j["elements"]]}
 
 
+_copia = None
+
+
+def dal_computer(nome, bbox):
+    global _copia
+    if not COPIA_PC:
+        raise ValueError("indirizzo della copia non indicato")
+    if _copia is None:
+        req = urllib.request.Request(COPIA_PC, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=300) as r:
+            _copia = json.loads(gzip.decompress(r.read()).decode("utf-8"))
+    base = _copia["osm3s"]["timestamp_osm_base"]
+    eta = datetime.now(timezone.utc) - datetime.strptime(base, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    if eta.days > GIORNI_COPIA:
+        raise ValueError(f"copia troppo vecchia (dati del {base})")
+    s, w, n, e = bbox
+
+    def dentro(el):
+        b = el.get("bounds") or {"minlat": el["lat"], "maxlat": el["lat"], "minlon": el["lon"], "maxlon": el["lon"]}
+        return (b["maxlat"] >= s - MARGINE and b["minlat"] <= n + MARGINE
+                and b["maxlon"] >= w - MARGINE and b["minlon"] <= e + MARGINE)
+
+    elementi = [snellisci(el) for el in _copia["elements"] if dentro(el)]
+    if len(elementi) < MINIMO:
+        raise ValueError(f"solo {len(elementi)} elementi")
+    return {"aggiornato": base, "elements": elementi}
+
+
 def pubblicato(nome, bbox):
     if not SITO:
         raise ValueError("indirizzo del sito non indicato")
@@ -110,6 +148,7 @@ def main():
     modi = [("scarico da OpenStreetMap", nuovo), ("ricopio dal sito", pubblicato)]
     if os.environ.get("SOLO_RICOPIA") == "1":
         modi.reverse()
+    modi.insert(0, ("copia del computer", dal_computer))
     for nome, bbox in REGIONI.items():
         for descrizione, modo in modi:
             print(f"{nome}: {descrizione}…", flush=True)
