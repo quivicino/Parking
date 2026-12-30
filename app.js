@@ -913,20 +913,46 @@
   // Cerca un luogo con Nominatim (OpenStreetMap) e restituisce il primo risultato.
   // Capoluoghi di provincia: per «Pavia» Nominatim mette per prima la provincia, che ha lo stesso nome,
   // e il suo punto è il centro della provincia (in campagna). In quel caso vince la città.
+  // Comuni: se al confine del comune non è collegato il punto del paese, Nominatim dà il centro geometrico
+  // del territorio (per Travacò Siccomario in campagna lungo il Po). In quel caso vince il centro abitato.
   const NOMINATIM = "https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=it";
   const normale = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   function eProvincia(r) {
     const rango = +r.place_rank;
     return r.addresstype === "province" || r.addresstype === "county" || (r.category === "boundary" && rango >= 10 && rango <= 12);
   }
+  function eComune(r) {
+    const rango = +r.place_rank;
+    return r.category === "boundary" && r.type === "administrative" && rango >= 13 && rango <= 16;
+  }
+  const ABITATI = ["city", "town", "village", "hamlet", "suburb"];
+  async function centroAbitato(comune, q, intesta) {
+    const b = (comune.boundingbox || []).map(Number);
+    if (b.length !== 4 || b.some(isNaN)) return null;
+    // Solo dentro il rettangolo del comune: niente paesi omonimi altrove
+    const zona = "&viewbox=" + [b[2], b[1], b[3], b[0]].join(",") + "&bounded=1";
+    const lista = await fetchJson(NOMINATIM + "&limit=10&dedupe=0" + zona + "&q=" + encodeURIComponent(q), intesta, 12000);
+    const nomi = [normale(q), normale(comune.name)];
+    const abitati = (lista || []).filter((r) => r.category === "place" && ABITATI.includes(r.type));
+    return abitati.find((r) => nomi.includes(normale(r.name))) ||
+      abitati.find((r) => nomi.some((n) => n && (normale(r.name).startsWith(n) || n.startsWith(normale(r.name))))) || null;
+  }
   async function cercaLuogo(q) {
     const intesta = { headers: { Accept: "application/json" } };
-    const [primo] = await fetchJson(NOMINATIM + "&limit=1&q=" + encodeURIComponent(q), intesta, 12000);
-    if (!primo || !eProvincia(primo)) return primo;
-    try {
-      const [citta] = await fetchJson(NOMINATIM + "&limit=1&featureType=city&q=" + encodeURIComponent(q), intesta, 12000);
-      if (citta && (normale(citta.name) === normale(primo.name) || normale(citta.name) === normale(q))) return citta;
-    } catch (e) { /* senza seconda risposta resta il primo risultato */ }
+    let [primo] = await fetchJson(NOMINATIM + "&limit=1&q=" + encodeURIComponent(q), intesta, 12000);
+    if (!primo) return primo;
+    if (eProvincia(primo)) {
+      try {
+        const [citta] = await fetchJson(NOMINATIM + "&limit=1&featureType=city&q=" + encodeURIComponent(q), intesta, 12000);
+        if (citta && (normale(citta.name) === normale(primo.name) || normale(citta.name) === normale(q))) primo = citta;
+      } catch (e) { /* senza seconda risposta resta il primo risultato */ }
+    }
+    if (eComune(primo)) {
+      try {
+        const abitato = await centroAbitato(primo, q, intesta);
+        if (abitato) return abitato;
+      } catch (e) { /* senza risposta resta il punto del comune */ }
+    }
     return primo;
   }
 
