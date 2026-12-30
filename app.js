@@ -910,6 +910,26 @@
     navigator.geolocation.watchPosition(suPosizione, erroreGps, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
   }
 
+  // Cerca un luogo con Nominatim (OpenStreetMap) e restituisce il primo risultato.
+  // Capoluoghi di provincia: per «Pavia» Nominatim mette per prima la provincia, che ha lo stesso nome,
+  // e il suo punto è il centro della provincia (in campagna). In quel caso vince la città.
+  const NOMINATIM = "https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=it";
+  const normale = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  function eProvincia(r) {
+    const rango = +r.place_rank;
+    return r.addresstype === "province" || r.addresstype === "county" || (r.category === "boundary" && rango >= 10 && rango <= 12);
+  }
+  async function cercaLuogo(q) {
+    const intesta = { headers: { Accept: "application/json" } };
+    const [primo] = await fetchJson(NOMINATIM + "&limit=1&q=" + encodeURIComponent(q), intesta, 12000);
+    if (!primo || !eProvincia(primo)) return primo;
+    try {
+      const [citta] = await fetchJson(NOMINATIM + "&limit=1&featureType=city&q=" + encodeURIComponent(q), intesta, 12000);
+      if (citta && (normale(citta.name) === normale(primo.name) || normale(citta.name) === normale(q))) return citta;
+    } catch (e) { /* senza seconda risposta resta il primo risultato */ }
+    return primo;
+  }
+
   // ---------- Ricerca indirizzo ----------
   $("form-cerca").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -917,8 +937,7 @@
     if (!q) return;
     messaggio("Cerco “" + q + "”…");
     try {
-      const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=it&q=" + encodeURIComponent(q);
-      const [primo] = await fetchJson(url, { headers: { Accept: "application/json" } }, 12000);
+      const primo = await cercaLuogo(q);
       if (!primo) { messaggio("Indirizzo non trovato. Prova ad aggiungere la città.", true); return; }
       stato.seguiGps = false;
       $("cerca-indirizzo").blur();
