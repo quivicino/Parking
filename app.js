@@ -914,7 +914,8 @@
   // Capoluoghi di provincia: per «Pavia» Nominatim mette per prima la provincia, che ha lo stesso nome,
   // e il suo punto è il centro della provincia (in campagna). In quel caso vince la città.
   // Comuni: se al confine del comune non è collegato il punto del paese, Nominatim dà il centro geometrico
-  // del territorio (per Travacò Siccomario in campagna lungo il Po). In quel caso vince il centro abitato.
+  // del territorio (per Travacò Siccomario in campagna lungo il Po). In quel caso vince il centro abitato
+  // con lo stesso nome o, se in mappa non c'è, il municipio del comune.
   const NOMINATIM = "https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=it";
   const normale = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   function eProvincia(r) {
@@ -934,8 +935,15 @@
     const lista = await fetchJson(NOMINATIM + "&limit=10&dedupe=0" + zona + "&q=" + encodeURIComponent(q), intesta, 12000);
     const nomi = [normale(q), normale(comune.name)];
     const abitati = (lista || []).filter((r) => r.category === "place" && ABITATI.includes(r.type));
-    return abitati.find((r) => nomi.includes(normale(r.name))) ||
-      abitati.find((r) => nomi.some((n) => n && (normale(r.name).startsWith(n) || n.startsWith(normale(r.name))))) || null;
+    const perNome = abitati.find((r) => nomi.includes(normale(r.name))) ||
+      abitati.find((r) => nomi.some((n) => n && (normale(r.name).startsWith(n) || n.startsWith(normale(r.name)))));
+    if (perNome) return perNome;
+    // Se in mappa il paese non ha un punto col suo nome (es. Travacò Siccomario) si usa il municipio,
+    // ma solo quello del comune cercato: nel rettangolo possono cadere municipi di comuni vicini.
+    const municipi = await fetchJson(NOMINATIM + "&limit=10&addressdetails=1" + zona + "&q=municipio", intesta, 12000);
+    const comuneDi = (r) => { const a = r.address || {}; return [a.city, a.town, a.village, a.municipality].map(normale); };
+    return (municipi || []).find((r) => r.category === "amenity" && r.type === "townhall" &&
+      comuneDi(r).includes(normale(comune.name))) || null;
   }
   async function cercaLuogo(q) {
     const intesta = { headers: { Accept: "application/json" } };
